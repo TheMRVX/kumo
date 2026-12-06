@@ -4,6 +4,20 @@ import com.v2ray.ang.dto.ConnectionTestResult
 import com.v2ray.ang.dto.GroupMapItem
 import com.v2ray.ang.dto.LocateTarget
 
+/** Locale-neutral connection lifecycle state exposed for status & duration indicators. */
+enum class ConnectionStatus {
+    DISCONNECTED,
+    CONNECTING,
+    CONNECTED
+}
+
+/** Immutable snapshot of connection status, probe activity, and active session duration. */
+data class ConnectionIndicatorState(
+    val status: ConnectionStatus = ConnectionStatus.DISCONNECTED,
+    val isTesting: Boolean = false,
+    val durationSeconds: Long = 0L
+)
+
 /** Locale-neutral state formatted only when it reaches the main UI. */
 sealed interface MainStatus {
     data object Disconnected : MainStatus
@@ -39,8 +53,16 @@ data class MainUiState(
     val doubleColumnDisplay: Boolean = false,
     val shareQRCodeBitmap: android.graphics.Bitmap? = null,
     val activeSubscription: ActiveSubscriptionUiModel? = null,
-    val isSubscriptionSyncing: Boolean = false
+    val isSubscriptionSyncing: Boolean = false,
+    val isSmartConnecting: Boolean = false
 )
+
+/**
+ * One-shot UI events emitted by [MainViewModel].
+ */
+sealed interface MainViewModelEvent : com.v2ray.ang.ui.base.ViewModelEvent {
+    data class SmartConnectReady(val guid: String) : MainViewModelEvent
+}
 
 /**
  * All possible user interaction intents
@@ -49,6 +71,9 @@ sealed interface MainAction {
     data object Initialize : MainAction
     data object RefreshGroups : MainAction
     data object ToggleService : MainAction
+    data object ConnectSelectedServer : MainAction
+    data object SmartConnect : MainAction
+    data object MarkConnecting : MainAction
     data object TestCurrentServer : MainAction
     data object TestAllServers : MainAction
     data object TestRealAllServers : MainAction

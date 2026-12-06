@@ -67,8 +67,10 @@ fun ServerSelectorSheet(
     servers: List<ServersCache>,
     selectedGuid: String,
     isTesting: Boolean = false,
+    isSmartConnecting: Boolean = false,
     testProgressText: String? = null,
     onSelectServer: (String) -> Unit,
+    onSmartConnect: () -> Unit,
     onPingAll: () -> Unit,
     onCancelTesting: () -> Unit = {},
     onAddSubscriptionClick: (() -> Unit)? = null,
@@ -94,11 +96,13 @@ fun ServerSelectorSheet(
             servers = servers,
             selectedGuid = selectedGuid,
             isTesting = isTesting,
+            isSmartConnecting = isSmartConnecting,
             testProgressText = testProgressText,
             onSelectServer = { guid ->
                 onSelectServer(guid)
                 onDismissRequest()
             },
+            onSmartConnect = onSmartConnect,
             onPingAll = onPingAll,
             onCancelTesting = onCancelTesting,
             onAddSubscriptionClick = onAddSubscriptionClick?.let { callback ->
@@ -125,8 +129,10 @@ fun ServerSelectorContent(
     servers: List<ServersCache>,
     selectedGuid: String,
     isTesting: Boolean,
+    isSmartConnecting: Boolean = false,
     testProgressText: String?,
     onSelectServer: (String) -> Unit,
+    onSmartConnect: () -> Unit,
     onPingAll: () -> Unit,
     onCancelTesting: () -> Unit,
     onAddSubscriptionClick: (() -> Unit)? = null,
@@ -228,7 +234,7 @@ fun ServerSelectorContent(
                 .testTag("kumo_smart_connect_card")
                 .kumoCard(
                     shape = KumoRadius.surfaceShape,
-                    backgroundColor = KumoColor.ElevatedSurface,
+                    backgroundColor = if (isSmartConnecting) KumoColor.SelectedSurface else KumoColor.ElevatedSurface,
                     borderColor = if (smartEnabled) KumoColor.AkatsukiBorderActive else KumoColor.WhiteHairlineSubtle,
                     borderWidth = KumoBorder.active
                 )
@@ -238,11 +244,10 @@ fun ServerSelectorContent(
                     shape = KumoRadius.surfaceShape,
                     role = Role.Button,
                     onClick = {
-                        val bestServer = servers
-                            .filter { it.testDelayMillis > 0 }
-                            .minByOrNull { it.testDelayMillis } ?: servers.firstOrNull()
-                        if (bestServer != null) {
-                            onSelectServer(bestServer.guid)
+                        if (isSmartConnecting) {
+                            onCancelTesting()
+                        } else {
+                            onSmartConnect()
                         }
                     }
                 )
@@ -256,12 +261,21 @@ fun ServerSelectorContent(
                     .background(KumoColor.AkatsukiRedGlow),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.FlashOn,
-                    contentDescription = null,
-                    tint = KumoColor.AkatsukiRedVibrant,
-                    modifier = Modifier.size(18.dp)
-                )
+                if (isSmartConnecting && !reducedMotion) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = KumoColor.AkatsukiRedVibrant,
+                        trackColor = KumoColor.WhiteHairlineSubtle
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (isSmartConnecting) Icons.Default.Close else Icons.Default.FlashOn,
+                        contentDescription = null,
+                        tint = KumoColor.AkatsukiRedVibrant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.width(KumoSpacing.md))
@@ -276,9 +290,14 @@ fun ServerSelectorContent(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = stringResource(R.string.kumo_smart_connect_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = KumoColor.TextSecondary,
+                    text = if (isSmartConnecting) {
+                        testProgressText?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.kumo_smart_connect_testing)
+                    } else {
+                        stringResource(R.string.kumo_smart_connect_desc)
+                    },
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = if (isSmartConnecting) KumoColor.StatusTesting else KumoColor.TextSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )

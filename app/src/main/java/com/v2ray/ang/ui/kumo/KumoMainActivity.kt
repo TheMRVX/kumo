@@ -63,6 +63,7 @@ class KumoMainActivity : HelperBaseComponentActivity() {
                     onAction = { action ->
                         when (action) {
                             MainAction.ToggleService -> handleToggleAction()
+                            MainAction.ConnectSelectedServer -> connectSelectedServer()
                             MainAction.TestCurrentServer -> handlePingAction()
                             MainAction.ImportQRcode -> importQRcode()
                             is MainAction.SelectServer -> setSelectServer(action.guid)
@@ -83,6 +84,14 @@ class KumoMainActivity : HelperBaseComponentActivity() {
     private fun handleToggleAction() {
         if (mainViewModel.uiState.value.isRunning) {
             LauncherManager.stopService(this)
+        } else {
+            requestServiceStart()
+        }
+    }
+
+    private fun connectSelectedServer() {
+        if (mainViewModel.uiState.value.isRunning) {
+            LauncherManager.restartService(this)
         } else {
             requestServiceStart()
         }
@@ -119,6 +128,7 @@ class KumoMainActivity : HelperBaseComponentActivity() {
         if (Build.VERSION.SDK_INT >= 37) {
             checkAndRequestPermission(PermissionType.ACCESS_LOCAL_NETWORK) {}
         }
+        mainViewModel.onAction(MainAction.MarkConnecting)
         LauncherManager.startService(this)
     }
 

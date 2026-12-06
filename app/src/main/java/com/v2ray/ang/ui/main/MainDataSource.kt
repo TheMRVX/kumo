@@ -41,6 +41,7 @@ interface MainDataSource : Closeable {
     fun removeInvalidServersInGroup(groupId: String): Int
 
     fun clearAllTestDelayResults(guids: List<String>)
+    fun updateServerTestDelayMillis(guid: String, delayMillis: Long)
     fun sortByTestResultsForSub(subId: String)
     fun getSubsList(): List<String>
 

@@ -181,6 +181,10 @@ class MainRepository(
     override fun clearAllTestDelayResults(guids: List<String>) =
         MmkvManager.clearAllTestDelayResults(guids)
 
+    override fun updateServerTestDelayMillis(guid: String, delayMillis: Long) {
+        MmkvManager.encodeServerTestDelayMillis(guid, delayMillis)
+    }
+
     override fun sortByTestResultsForSub(subId: String) {
         AngConfigManager.sortByTestResultsForSub(subId)
     }

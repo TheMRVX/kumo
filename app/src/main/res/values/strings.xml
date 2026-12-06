@@ -608,6 +608,8 @@
     <string name="kumo_tap_to_select_location">Tap to select location</string>
     <string name="kumo_tap_to_disconnect">Tap to disconnect</string>
     <string name="kumo_smart_connect_desc">Auto-routes to lowest latency server</string>
+    <string name="kumo_smart_connect_testing">Testing servers to find fastest…</string>
+    <string name="kumo_smart_connect_no_reachable">No reachable servers found</string>
     <string name="kumo_stop_testing">Stop</string>
     <string name="kumo_servers_count">%1$d servers</string>
     <string name="kumo_subscription_invalid">Enter a valid subscription URL or config link</string>
@@ -644,4 +646,7 @@
     <string name="kumo_cancel">Cancel</string>
     <string name="kumo_acc_refresh_subscription">Refresh active subscription</string>
     <string name="kumo_acc_remove_subscription">Remove active subscription</string>
+    <string name="kumo_acc_connection_status_duration">%1$s, duration %2$s</string>
+    <string name="kumo_test_connection">Test Connection</string>
+    <string name="kumo_acc_cancel_connection_test">Cancel connection test</string>
 </resources>

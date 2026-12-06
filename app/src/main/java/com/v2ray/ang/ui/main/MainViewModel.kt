@@ -1,6 +1,7 @@
 package com.v2ray.ang.ui.main
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -29,10 +30,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -67,9 +72,66 @@ private fun applyTestDelayResultsToRows(
     }
 }
 
+internal fun connectionDurationFlow(
+    connectedSinceElapsedMs: StateFlow<Long?>,
+    clockMillis: () -> Long,
+    tickMillis: Long = 1_000L
+): Flow<Long> = channelFlow {
+    connectedSinceElapsedMs.collectLatest { startedAtMs ->
+        if (startedAtMs == null) {
+            send(0L)
+        } else {
+            while (true) {
+                val elapsedSeconds = ((clockMillis() - startedAtMs).coerceAtLeast(0L)) / 1_000L
+                send(elapsedSeconds)
+                delay(tickMillis)
+            }
+        }
+    }
+}
+
+internal fun resolveConnectionIndicatorState(
+    isRunning: Boolean,
+    isConnecting: Boolean,
+    isTesting: Boolean,
+    durationSeconds: Long
+): ConnectionIndicatorState {
+    val status = when {
+        isRunning -> ConnectionStatus.CONNECTED
+        isConnecting -> ConnectionStatus.CONNECTING
+        else -> ConnectionStatus.DISCONNECTED
+    }
+    return ConnectionIndicatorState(
+        status = status,
+        isTesting = isTesting,
+        durationSeconds = if (isRunning) durationSeconds.coerceAtLeast(0L) else 0L
+    )
+}
+
+internal fun resolveDisplayedPingMillis(
+    isRunning: Boolean,
+    status: MainStatus,
+    serverPingMillis: Long?
+): Long? {
+    if (!isRunning) return serverPingMillis
+    return when (status) {
+        is MainStatus.ConnectionTest -> status.result.delayMillis
+        MainStatus.Testing -> null
+        else -> serverPingMillis
+    }
+}
+
+/**
+ * Selects the reachable server with the lowest positive measured latency, or `null` when no server
+ * has been tested successfully yet.
+ */
+internal fun selectFastestTestedServer(servers: List<ServersCache>): ServersCache? =
+    servers.filter { it.testDelayMillis > 0L }.minByOrNull { it.testDelayMillis }
+
 class MainViewModel(
     application: Application,
-    private val dataSource: MainDataSource
+    private val dataSource: MainDataSource,
+    private val clockMillis: () -> Long = SystemClock::elapsedRealtime
 ) : BaseViewModel(application) {
 
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
@@ -86,6 +148,38 @@ class MainViewModel(
         )
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
+
+    // ---------- Connection status & duration flows ----------
+    private val _isConnecting = MutableStateFlow(false)
+    private val _connectedSinceElapsedMs = MutableStateFlow<Long?>(null)
+    private var connectingTimeoutJob: Job? = null
+
+    val connectionDurationSeconds: StateFlow<Long> = connectionDurationFlow(
+        connectedSinceElapsedMs = _connectedSinceElapsedMs,
+        clockMillis = clockMillis,
+        tickMillis = CONNECTION_TIMER_TICK_MS
+    ).stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(stopTimeoutMillis = CONNECTION_STATE_STOP_TIMEOUT_MS),
+        initialValue = 0L
+    )
+
+    val connectionIndicatorState: StateFlow<ConnectionIndicatorState> = combine(
+        uiState,
+        _isConnecting,
+        connectionDurationSeconds
+    ) { state, connecting, durationSeconds ->
+        resolveConnectionIndicatorState(
+            isRunning = state.isRunning,
+            isConnecting = connecting,
+            isTesting = state.isTesting,
+            durationSeconds = durationSeconds
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(stopTimeoutMillis = CONNECTION_STATE_STOP_TIMEOUT_MS),
+        initialValue = ConnectionIndicatorState()
+    )
 
     // ---------- Keyword filtering ----------
     @Volatile
@@ -110,6 +204,7 @@ class MainViewModel(
 
     private val testRequests = MainTestRequests()
     private var bulkTestJob: Job? = null
+    private var pendingSmartConnectRequestId: String? = null
 
     private val initialPageReady = CompletableDeferred<Unit>()
 
@@ -129,11 +224,25 @@ class MainViewModel(
 
     private fun handleServiceEvent(event: MainServiceEvent) {
         when (event) {
-            MainServiceEvent.StateRunning -> updateRunningState(true, clearTestingText = false)
-            MainServiceEvent.StateNotRunning -> updateRunningState(false, clearTestingText = false)
+            MainServiceEvent.StateRunning -> {
+                val wasRunning = _uiState.value.isRunning
+                updateRunningState(
+                    running = true,
+                    clearTestingText = false,
+                    resetDurationTimer = false
+                )
+                if (!wasRunning && !testRequests.isTesting && _uiState.value.status !is MainStatus.ConnectionTest) {
+                    testCurrentServerRealPing()
+                }
+            }
+            MainServiceEvent.StateNotRunning -> updateRunningState(
+                running = false,
+                clearTestingText = false
+            )
             MainServiceEvent.StateStartSuccess -> {
                 toastSuccess(R.string.toast_services_success)
-                updateRunningState(true)
+                updateRunningState(running = true, resetDurationTimer = true)
+                testCurrentServerRealPing()
             }
 
             is MainServiceEvent.StateStartFailure -> {
@@ -142,13 +251,14 @@ class MainViewModel(
                 } else {
                     toastError(R.string.toast_services_failure)
                 }
-                updateRunningState(false)
+                updateRunningState(running = false)
             }
 
-            MainServiceEvent.StateStopSuccess -> updateRunningState(false)
+            MainServiceEvent.StateStopSuccess -> updateRunningState(running = false)
             is MainServiceEvent.MeasureDelayResult -> {
                 if (!uiState.value.isRunning || !testRequests.completeCurrent(event.requestId)) return
                 _uiState.update { it.copy(isTesting = testRequests.isTesting, status = MainStatus.ConnectionTest(event.result)) }
+                applyActiveConnectionPingResult(event.result.delayMillis)
             }
 
             is MainServiceEvent.MeasureConfigSuccess -> {
@@ -179,6 +289,9 @@ class MainViewModel(
 
             is MainServiceEvent.MeasureConfigCancelled -> {
                 if (testRequests.completeBulk(event.requestId) != null) {
+                    if (pendingSmartConnectRequestId == event.requestId) {
+                        pendingSmartConnectRequestId = null
+                    }
                     cancelPendingTestResults()
                     resetTestStatus()
                 }
@@ -278,6 +391,8 @@ class MainViewModel(
         when (action) {
             MainAction.Initialize -> initialize()
             MainAction.RefreshGroups -> setupGroupTab(forceRefresh = true)
+            MainAction.SmartConnect -> startSmartConnect()
+            MainAction.MarkConnecting -> markConnecting()
             MainAction.TestAllServers -> testAllRealPing(true)
             MainAction.TestRealAllServers -> testAllRealPing()
             MainAction.CancelTesting -> cancelAllPing()
@@ -305,6 +420,7 @@ class MainViewModel(
             }
 
             MainAction.ToggleService,
+            MainAction.ConnectSelectedServer,
             MainAction.TestCurrentServer,
             MainAction.ImportQRcode,
             MainAction.ImportClipboard,
@@ -928,10 +1044,36 @@ class MainViewModel(
         }
     }
 
-    // ---------- Testing ----------
+    // ---------- Testing & Smart Connect ----------
+    fun startSmartConnect() {
+        val servers = currentServers()
+        if (servers.isEmpty()) {
+            toastError(R.string.kumo_no_servers)
+            return
+        }
+        val fastest = selectFastestTestedServer(servers)
+        if (fastest != null) {
+            selectAndTriggerSmartConnect(fastest)
+            return
+        }
+        val requestId = startBulkRealPing(onlyTcp = false) ?: return
+        pendingSmartConnectRequestId = requestId
+        _uiState.update { it.copy(isSmartConnecting = true) }
+    }
+
+    private fun selectAndTriggerSmartConnect(server: ServersCache) {
+        pendingSmartConnectRequestId = null
+        updateSelectedGuid(server.guid)
+        _uiState.update { it.copy(isSmartConnecting = false) }
+        viewModelScope.launch {
+            _viewModelEvent.send(MainViewModelEvent.SmartConnectReady(server.guid))
+        }
+    }
+
     fun cancelAllPing() {
         bulkTestJob?.cancel()
         bulkTestJob = null
+        pendingSmartConnectRequestId = null
         testRequests.cancelBulk()
         testRequests.invalidateCurrent()
         cancelPendingTestResults()
@@ -939,10 +1081,11 @@ class MainViewModel(
         dataSource.cancelAllPing()
     }
 
-    private fun resetTestStatus() {
+    private fun resetTestStatus(keepSmartConnecting: Boolean = false) {
         _uiState.update {
             it.copy(
                 isTesting = testRequests.isTesting,
+                isSmartConnecting = keepSmartConnecting || pendingSmartConnectRequestId != null,
                 status = if (testRequests.isTesting) MainStatus.Testing
                 else if (it.isRunning) MainStatus.Connected else MainStatus.Disconnected
             )
@@ -950,11 +1093,15 @@ class MainViewModel(
     }
 
     fun testAllRealPing(onlyTcp: Boolean = false) {
+        startBulkRealPing(onlyTcp = onlyTcp)
+    }
+
+    private fun startBulkRealPing(onlyTcp: Boolean = false): String? {
         cancelAllPing()
         val groupId = uiState.value.selectedGroupId
         val servers = currentServers()
         if (servers.isEmpty()) {
-            return
+            return null
         }
         val serverGuids = servers.map { it.guid }
         mutableServerGroupState(groupId).update { current ->
@@ -997,6 +1144,7 @@ class MainViewModel(
             }
             dataSource.sendMsg2TestService(message, request.id)
         }
+        return request.id
     }
 
     private fun cancelPendingTestResults() {
@@ -1012,12 +1160,60 @@ class MainViewModel(
         dataSource.testCurrentServerRealPing(requestId)
     }
 
+    private fun applyActiveConnectionPingResult(delayMillis: Long) {
+        val guid = _uiState.value.selectedGuid?.takeIf { it.isNotBlank() } ?: return
+        val updates = mapOf(guid to delayMillis)
+        viewModelScope.launch {
+            withContext(ioDispatcher) {
+                dataSource.updateServerTestDelayMillis(guid, delayMillis)
+            }
+            val affectedGroupIds = cacheMutex.withLock {
+                groupDataCache.entries.mapNotNull { (groupId, cached) ->
+                    val updated = applyTestDelayResults(cached, updates)
+                    if (updated !== cached) {
+                        groupDataCache[groupId] = updated
+                        groupId
+                    } else null
+                }
+            }
+            val targetGroupIds = (affectedGroupIds + _uiState.value.selectedGroupId).distinct()
+            targetGroupIds.forEach { groupId ->
+                groupUiFlows[groupId]?.update { current ->
+                    current.copy(
+                        servers = applyTestDelayResults(current.servers, updates),
+                        rows = applyTestDelayResultsToRows(current.rows, updates)
+                    )
+                }
+            }
+        }
+    }
+
     private fun onTestsFinished(requestId: String) {
-        if (testRequests.completeBulk(requestId) == null) return
-        resetTestStatus()
+        val completedRequest = testRequests.completeBulk(requestId) ?: return
+        val shouldSmartConnect = pendingSmartConnectRequestId == requestId
+        if (shouldSmartConnect) {
+            pendingSmartConnectRequestId = null
+        }
+        resetTestStatus(keepSmartConnecting = shouldSmartConnect)
         viewModelScope.launch(ioDispatcher) {
             cacheMutex.withLock { groupDataCache.clear() }
-            reloadAllGroups(_uiState.value.groups.map { it.id })
+            val reloadedServers = loadGroup(completedRequest.groupId, forceRefresh = true)
+            updateGroupUi(completedRequest.groupId, reloadedServers)
+            if (shouldSmartConnect) {
+                val fastest = selectFastestTestedServer(applyKeywordFilter(reloadedServers))
+                if (fastest != null) {
+                    selectAndTriggerSmartConnect(fastest)
+                } else {
+                    _uiState.update { it.copy(isSmartConnecting = false) }
+                    toastError(R.string.kumo_smart_connect_no_reachable)
+                }
+            }
+            val otherGroupIds = _uiState.value.groups
+                .map { it.id }
+                .filter { it != completedRequest.groupId }
+            if (otherGroupIds.isNotEmpty()) {
+                reloadAllGroups(otherGroupIds)
+            }
         }
     }
 
@@ -1043,7 +1239,34 @@ class MainViewModel(
     }
 
     // ---------- Running state ----------
-    private fun updateRunningState(running: Boolean, clearTestingText: Boolean = true) {
+    private fun markConnecting() {
+        if (_uiState.value.isRunning) return
+        _isConnecting.value = true
+        connectingTimeoutJob?.cancel()
+        connectingTimeoutJob = viewModelScope.launch {
+            delay(CONNECTING_TIMEOUT_MS)
+            if (!_uiState.value.isRunning) {
+                _isConnecting.value = false
+            }
+        }
+    }
+
+    private fun updateRunningState(
+        running: Boolean,
+        clearTestingText: Boolean = true,
+        resetDurationTimer: Boolean = false
+    ) {
+        connectingTimeoutJob?.cancel()
+        connectingTimeoutJob = null
+        _isConnecting.value = false
+        if (running) {
+            if (resetDurationTimer || _connectedSinceElapsedMs.value == null) {
+                _connectedSinceElapsedMs.value = clockMillis()
+            }
+        } else {
+            _connectedSinceElapsedMs.value = null
+        }
+
         if (!running || clearTestingText) testRequests.invalidateCurrent()
         _uiState.update { state ->
             state.copy(
@@ -1061,6 +1284,7 @@ class MainViewModel(
         selectedGroupLoadJob?.cancel()
         reloadJob?.cancel()
         filterJob?.cancel()
+        connectingTimeoutJob?.cancel()
         cancelAllPing()
         dataSource.close()
         super.onCleared()
@@ -1079,5 +1303,8 @@ class MainViewModel(
 
     private companion object {
         const val TEST_RESULT_FLUSH_INTERVAL_MS = 500L
+        const val CONNECTION_TIMER_TICK_MS = 1_000L
+        const val CONNECTION_STATE_STOP_TIMEOUT_MS = 5_000L
+        const val CONNECTING_TIMEOUT_MS = 15_000L
     }
 }

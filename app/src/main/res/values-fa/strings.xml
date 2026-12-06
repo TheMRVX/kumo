@@ -608,6 +608,8 @@
     <string name="kumo_tap_to_select_location">برای انتخاب سرور لمس کنید</string>
     <string name="kumo_tap_to_disconnect">برای قطع اتصال لمس کنید</string>
     <string name="kumo_smart_connect_desc">اتصال خودکار به سریع‌ترین سرور</string>
+    <string name="kumo_smart_connect_testing">در حال تست سرورها برای یافتن سریع‌ترین…</string>
+    <string name="kumo_smart_connect_no_reachable">هیچ سرور در دسترسی یافت نشد</string>
     <string name="kumo_stop_testing">توقف</string>
     <string name="kumo_servers_count">%1$d سرور</string>
     <string name="kumo_subscription_invalid">لطفاً لینک اشتراک یا کانفیگ معتبر وارد کنید</string>
@@ -644,4 +646,7 @@
     <string name="kumo_cancel">لغو</string>
     <string name="kumo_acc_refresh_subscription">بروزرسانی اشتراک فعال</string>
     <string name="kumo_acc_remove_subscription">حذف اشتراک فعال</string>
+    <string name="kumo_acc_connection_status_duration">%1$s، مدت اتصال %2$s</string>
+    <string name="kumo_test_connection">تست اتصال</string>
+    <string name="kumo_acc_cancel_connection_test">لغو تست اتصال</string>
 </resources>

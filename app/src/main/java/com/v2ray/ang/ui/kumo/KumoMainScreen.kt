@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,7 +53,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.enums.Language
@@ -63,6 +67,7 @@ import com.v2ray.ang.ui.kumo.components.AkatsukiCloudButton
 import com.v2ray.ang.ui.kumo.components.KumoToastHost
 import com.v2ray.ang.ui.kumo.components.KumoToastManager
 import com.v2ray.ang.ui.kumo.components.TelemetryCapsule
+import com.v2ray.ang.ui.kumo.components.TestConnectionButton
 import com.v2ray.ang.ui.kumo.components.ToastType
 import com.v2ray.ang.ui.kumo.modifiers.appleClickable
 import com.v2ray.ang.ui.kumo.modifiers.kumoCard
@@ -78,6 +83,8 @@ import com.v2ray.ang.ui.kumo.theme.KumoTextStyles
 import com.v2ray.ang.ui.main.MainAction
 import com.v2ray.ang.ui.main.MainStatus
 import com.v2ray.ang.ui.main.MainViewModel
+import com.v2ray.ang.ui.main.MainViewModelEvent
+import com.v2ray.ang.ui.main.resolveDisplayedPingMillis
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,6 +94,7 @@ fun KumoMainScreen(
 ) {
     val context = LocalContext.current
     val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
+    val connectionState by mainViewModel.connectionIndicatorState.collectAsStateWithLifecycle()
     val isRunning = uiState.isRunning
     val isTesting = uiState.isTesting
     val testProgressText = (uiState.status as? MainStatus.TestProgress)?.progress
@@ -99,9 +107,28 @@ fun KumoMainScreen(
     val activeServer = servers.find { it.guid == selectedGuid } ?: servers.firstOrNull()
     val activeServerName = activeServer?.profile?.remarks
     val activeServerPing = activeServer?.testDelayMillis
+    val displayedPingMillis = resolveDisplayedPingMillis(
+        isRunning = isRunning,
+        status = uiState.status,
+        serverPingMillis = activeServerPing
+    )
 
     var showServerSheet by rememberSaveable { mutableStateOf(false) }
     var showAccountSheet by rememberSaveable { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(mainViewModel, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            mainViewModel.viewModelEvent.collect { event ->
+                when (event) {
+                    is MainViewModelEvent.SmartConnectReady -> {
+                        showServerSheet = false
+                        onAction(MainAction.ConnectSelectedServer)
+                    }
+                }
+            }
+        }
+    }
 
     val isSubscriptionSyncing = uiState.isSubscriptionSyncing
 
@@ -168,8 +195,7 @@ fun KumoMainScreen(
                             verticalArrangement = Arrangement.Center
                         ) {
                             AkatsukiCloudButton(
-                                isRunning = isRunning,
-                                isTesting = isTesting,
+                                connectionState = connectionState,
                                 onToggleClick = { onAction(MainAction.ToggleService) },
                                 modifier = Modifier.padding(vertical = KumoSpacing.md)
                             )
@@ -177,12 +203,18 @@ fun KumoMainScreen(
                             Spacer(modifier = Modifier.height(KumoSpacing.xl))
 
                             TelemetryCapsule(
-                                pingMillis = activeServerPing,
+                                pingMillis = displayedPingMillis,
                                 isRunning = isRunning,
                                 isTesting = isTesting,
                                 testProgressText = testProgressText,
                                 onPingClick = handlePingTap,
                                 modifier = Modifier.widthIn(max = 460.dp)
+                            )
+
+                            TestConnectionButton(
+                                visible = isRunning,
+                                isTesting = isTesting,
+                                onClick = handlePingTap
                             )
 
                             if (servers.isEmpty()) {
@@ -212,8 +244,10 @@ fun KumoMainScreen(
                                 servers = servers,
                                 selectedGuid = selectedGuid.orEmpty(),
                                 isTesting = isTesting,
+                                isSmartConnecting = uiState.isSmartConnecting,
                                 testProgressText = testProgressText,
                                 onSelectServer = { guid -> onAction(MainAction.SelectServer(guid)) },
+                                onSmartConnect = { onAction(MainAction.SmartConnect) },
                                 onPingAll = { onAction(MainAction.TestRealAllServers) },
                                 onCancelTesting = { onAction(MainAction.CancelTesting) },
                                 onAddSubscriptionClick = { showAccountSheet = true },
@@ -238,20 +272,30 @@ fun KumoMainScreen(
                     Spacer(modifier = Modifier.height(KumoSpacing.sm))
 
                     AkatsukiCloudButton(
-                        isRunning = isRunning,
-                        isTesting = isTesting,
+                        connectionState = connectionState,
                         onToggleClick = { onAction(MainAction.ToggleService) },
                         modifier = Modifier.padding(vertical = KumoSpacing.lg)
                     )
 
-                    TelemetryCapsule(
-                        pingMillis = activeServerPing,
-                        isRunning = isRunning,
-                        isTesting = isTesting,
-                        testProgressText = testProgressText,
-                        onPingClick = handlePingTap,
-                        modifier = Modifier.widthIn(max = 480.dp)
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        TelemetryCapsule(
+                            pingMillis = displayedPingMillis,
+                            isRunning = isRunning,
+                            isTesting = isTesting,
+                            testProgressText = testProgressText,
+                            onPingClick = handlePingTap,
+                            modifier = Modifier.widthIn(max = 480.dp)
+                        )
+
+                        TestConnectionButton(
+                            visible = isRunning,
+                            isTesting = isTesting,
+                            onClick = handlePingTap
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(KumoSpacing.xl))
 
@@ -267,7 +311,7 @@ fun KumoMainScreen(
                     } else {
                         ActiveServerCard(
                             serverName = activeServerName,
-                            pingMillis = activeServerPing,
+                            pingMillis = displayedPingMillis ?: activeServerPing,
                             onClick = { showServerSheet = true },
                             modifier = Modifier
                                 .widthIn(max = 480.dp)
@@ -287,9 +331,13 @@ fun KumoMainScreen(
                 servers = servers,
                 selectedGuid = selectedGuid.orEmpty(),
                 isTesting = isTesting,
+                isSmartConnecting = uiState.isSmartConnecting,
                 testProgressText = testProgressText,
                 onSelectServer = { guid ->
                     onAction(MainAction.SelectServer(guid))
+                },
+                onSmartConnect = {
+                    onAction(MainAction.SmartConnect)
                 },
                 onPingAll = {
                     onAction(MainAction.TestRealAllServers)

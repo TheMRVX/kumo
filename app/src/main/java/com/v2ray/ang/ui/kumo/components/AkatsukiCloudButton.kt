@@ -8,13 +8,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -43,17 +40,21 @@ import com.v2ray.ang.ui.kumo.modifiers.appleClickable
 import com.v2ray.ang.ui.kumo.theme.KumoBorder
 import com.v2ray.ang.ui.kumo.theme.KumoColor
 import com.v2ray.ang.ui.kumo.theme.KumoMotion
-import com.v2ray.ang.ui.kumo.theme.KumoRadius
 import com.v2ray.ang.ui.kumo.theme.KumoSpacing
 import com.v2ray.ang.ui.kumo.theme.LocalReducedMotion
+import com.v2ray.ang.ui.main.ConnectionIndicatorState
+import com.v2ray.ang.ui.main.ConnectionStatus
 
 @Composable
 fun AkatsukiCloudButton(
-    isRunning: Boolean,
+    connectionState: ConnectionIndicatorState,
     onToggleClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    isTesting: Boolean = false
+    modifier: Modifier = Modifier
 ) {
+    val isRunning = connectionState.status == ConnectionStatus.CONNECTED
+    val isConnecting = connectionState.status == ConnectionStatus.CONNECTING
+    val isTesting = connectionState.isTesting
+
     val reducedMotion = LocalReducedMotion.current
     val floatSpec = if (reducedMotion) snap<Float>() else tween<Float>(
         durationMillis = KumoMotion.EmphasizedMs,
@@ -66,28 +67,31 @@ fun AkatsukiCloudButton(
 
     // Purposeful state-change glow & saturation transition (zero idle loops)
     val auraIntensity by animateFloatAsState(
-        targetValue = if (isRunning) 1f else 0f,
+        targetValue = when {
+            isRunning -> 1f
+            isConnecting -> 0.45f
+            else -> 0f
+        },
         animationSpec = floatSpec,
         label = "kumoAuraIntensity"
     )
     val cloudSaturation by animateFloatAsState(
-        targetValue = if (isRunning) 1f else 0.16f,
+        targetValue = when {
+            isRunning -> 1f
+            isConnecting -> 0.55f
+            else -> 0.16f
+        },
         animationSpec = floatSpec,
         label = "kumoCloudSaturation"
     )
     val ringBorderColor by animateColorAsState(
-        targetValue = if (isRunning) KumoColor.AkatsukiBorderActive else KumoColor.WhiteHairline,
-        animationSpec = colorSpec,
-        label = "kumoRingBorder"
-    )
-    val statusDotColor by animateColorAsState(
         targetValue = when {
-            isTesting -> KumoColor.StatusTesting
-            isRunning -> KumoColor.StatusConnected
-            else -> KumoColor.TextTertiary
+            isRunning -> KumoColor.AkatsukiBorderActive
+            isConnecting -> KumoColor.AkatsukiRedVibrant.copy(alpha = 0.55f)
+            else -> KumoColor.WhiteHairline
         },
         animationSpec = colorSpec,
-        label = "kumoStatusDot"
+        label = "kumoRingBorder"
     )
 
     val cloudColorFilter = remember(cloudSaturation) {
@@ -101,6 +105,7 @@ fun AkatsukiCloudButton(
     val stateLabel = when {
         isTesting -> stringResource(R.string.kumo_status_testing)
         isRunning -> stringResource(R.string.kumo_connected)
+        isConnecting -> stringResource(R.string.kumo_connecting)
         else -> stringResource(R.string.kumo_disconnected)
     }
     val actionHint = if (isRunning) {
@@ -159,7 +164,7 @@ fun AkatsukiCloudButton(
                     CircleShape
                 )
                 .border(
-                    width = if (isRunning) KumoBorder.active else KumoBorder.hairline,
+                    width = if (isRunning || isConnecting) KumoBorder.active else KumoBorder.hairline,
                     color = ringBorderColor,
                     shape = CircleShape
                 )
@@ -183,35 +188,8 @@ fun AkatsukiCloudButton(
 
         Spacer(modifier = Modifier.height(KumoSpacing.xl))
 
-        // Calibrated status pill (non-color-only indicator: dot + crisp status text)
-        Row(
-            modifier = Modifier
-                .clip(KumoRadius.pillShape)
-                .background(
-                    if (isRunning) KumoColor.SelectedSurface else KumoColor.ObsidianCard,
-                    KumoRadius.pillShape
-                )
-                .border(
-                    width = KumoBorder.hairline,
-                    color = if (isRunning) KumoColor.AkatsukiBorderActive else KumoColor.WhiteHairline,
-                    shape = KumoRadius.pillShape
-                )
-                .padding(horizontal = KumoSpacing.md, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(KumoSpacing.sm)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(statusDotColor)
-            )
-            Text(
-                text = stateLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (isRunning) KumoColor.TextPrimary else KumoColor.TextSecondary
-            )
-        }
+        // Live Flow-backed status pill & tabular session duration timer
+        ConnectionStatusIndicator(state = connectionState)
 
         Spacer(modifier = Modifier.height(KumoSpacing.sm))
 

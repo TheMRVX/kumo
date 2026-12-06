@@ -19,24 +19,29 @@ private fun runOnMain(block: () -> Unit) {
     }
 }
 
-private fun Context.dispatchMessage(
+internal fun dispatchInAppToast(
     message: CharSequence,
     type: ToastType,
-    long: Boolean = false
-) {
-    val handledBySnackbar = AppSnackbarManager.show(
-        message = message,
-        type = type,
-        long = long
-    )
-    if (handledBySnackbar) return
-
+    long: Boolean = false,
+    tryKumoToast: (String, KumoToastType) -> Boolean = KumoToastManager::tryShow,
+    tryAppSnackbar: (CharSequence, ToastType, Boolean) -> Boolean = AppSnackbarManager::show
+): Boolean {
     val kumoType = when (type) {
         ToastType.SUCCESS -> KumoToastType.SUCCESS
         ToastType.ERROR -> KumoToastType.ERROR
         ToastType.INFO, ToastType.NORMAL -> KumoToastType.INFO
     }
-    if (KumoToastManager.tryShow(message.toString(), kumoType)) return
+    if (tryKumoToast(message.toString(), kumoType)) return true
+
+    return tryAppSnackbar(message, type, long)
+}
+
+private fun Context.dispatchMessage(
+    message: CharSequence,
+    type: ToastType,
+    long: Boolean = false
+) {
+    if (dispatchInAppToast(message = message, type = type, long = long)) return
 
     val appContext = applicationContext
     val duration = if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT

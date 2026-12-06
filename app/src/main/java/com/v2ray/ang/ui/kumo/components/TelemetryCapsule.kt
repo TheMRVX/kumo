@@ -1,5 +1,11 @@
 package com.v2ray.ang.ui.kumo.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +39,7 @@ import com.v2ray.ang.ui.kumo.modifiers.kumoCard
 import com.v2ray.ang.ui.kumo.theme.KumoBorder
 import com.v2ray.ang.ui.kumo.theme.KumoColor
 import com.v2ray.ang.ui.kumo.theme.KumoLayout
+import com.v2ray.ang.ui.kumo.theme.KumoMotion
 import com.v2ray.ang.ui.kumo.theme.KumoRadius
 import com.v2ray.ang.ui.kumo.theme.KumoSpacing
 import com.v2ray.ang.ui.kumo.theme.KumoTextStyles
@@ -104,37 +111,48 @@ fun TelemetryCapsule(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                if (isTesting && !reducedMotion) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(10.dp),
-                        strokeWidth = 1.5.dp,
-                        color = KumoColor.StatusTesting,
-                        trackColor = KumoColor.WhiteHairlineSubtle
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(pingColor)
+            AnimatedContent(
+                targetState = PingDisplayState(
+                    isTesting = isTesting,
+                    display = pingDisplay,
+                    dotColor = pingColor,
+                    isError = pingMillis != null && pingMillis < 0L && !isTesting
+                ),
+                transitionSpec = {
+                    val duration = if (reducedMotion) 0 else KumoMotion.FastMs
+                    fadeIn(tween(duration, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(tween(duration, easing = FastOutSlowInEasing))
+                },
+                label = "kumoPingRefresh"
+            ) { state ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    if (state.isTesting && !reducedMotion) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(10.dp),
+                            strokeWidth = 1.5.dp,
+                            color = KumoColor.StatusTesting,
+                            trackColor = KumoColor.WhiteHairlineSubtle
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(state.dotColor)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = state.display,
+                        style = KumoTextStyles.telemetryValue,
+                        color = if (state.isError) KumoColor.PingBad else KumoColor.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = pingDisplay,
-                    style = KumoTextStyles.telemetryValue,
-                    color = if (pingMillis != null && pingMillis < 0L && !isTesting) {
-                        KumoColor.PingBad
-                    } else {
-                        KumoColor.TextPrimary
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
             Spacer(modifier = Modifier.height(2.dp))
             Text(
@@ -224,3 +242,10 @@ private fun TelemetryDivider() {
             .background(KumoColor.WhiteHairline)
     )
 }
+
+private data class PingDisplayState(
+    val isTesting: Boolean,
+    val display: String,
+    val dotColor: androidx.compose.ui.graphics.Color,
+    val isError: Boolean
+)
