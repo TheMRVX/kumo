@@ -1,3 +1,12 @@
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.time.Duration
+import java.util.zip.ZipFile
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -172,6 +181,57 @@ android {
 
 }
 
+// Ensure pinned libv2ray.aar (AndroidLibXrayLite commit ea96a7f -> tag v26.9.30) exists before
+// dependency resolution so fileTree("libs") picks it up on a clean reload without duplicate AARs
+// or downloading when CI has already staged app/libs/libv2ray.aar.
+val libv2rayTag = "v26.9.30"
+val libv2rayAarFile = file("libs/libv2ray.aar")
+if (!libv2rayAarFile.exists() || libv2rayAarFile.length() == 0L) {
+    val libsDir = libv2rayAarFile.parentFile
+    libsDir.mkdirs()
+    val downloadUrl = "https://github.com/2dust/AndroidLibXrayLite/releases/download/$libv2rayTag/libv2ray.aar"
+    val tmpFile = File.createTempFile("libv2ray-", ".aar.tmp", libsDir)
+    try {
+        logger.lifecycle("Downloading libv2ray.aar ($libv2rayTag) from $downloadUrl ...")
+        val client = HttpClient.newBuilder()
+            .followRedirects(HttpClient.Redirect.ALWAYS)
+            .connectTimeout(Duration.ofSeconds(30))
+            .build()
+        val request = HttpRequest.newBuilder(URI.create(downloadUrl))
+            .timeout(Duration.ofMinutes(3))
+            .header("User-Agent", "KUMO-VPN-Gradle")
+            .GET()
+            .build()
+        val response = client.send(request, HttpResponse.BodyHandlers.ofFile(tmpFile.toPath()))
+        if (response.statusCode() !in 200..299) {
+            throw GradleException("Failed to download libv2ray.aar ($libv2rayTag): HTTP ${response.statusCode()}")
+        }
+        ZipFile(tmpFile).use { zip ->
+            if (zip.getEntry("classes.jar") == null) {
+                throw GradleException("Downloaded libv2ray.aar ($libv2rayTag) is invalid: missing classes.jar")
+            }
+        }
+        try {
+            Files.move(
+                tmpFile.toPath(),
+                libv2rayAarFile.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        } catch (_: Exception) {
+            Files.move(
+                tmpFile.toPath(),
+                libv2rayAarFile.toPath(),
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        }
+        logger.lifecycle("Downloaded libv2ray.aar ($libv2rayTag) to ${libv2rayAarFile.relativeTo(rootDir)}")
+    } catch (e: Exception) {
+        tmpFile.delete()
+        throw e
+    }
+}
+
 dependencies {
     // Core Libraries
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar", "*.jar"))))
@@ -231,4 +291,21 @@ dependencies {
     testImplementation(libs.mockito.core)
     testImplementation(libs.mockito.kotlin)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
+}
+
+// Mirror only the playstore universal debug APK to app/build/outputs/apk/debug/app-debug.apk
+// for emulator preview compatibility while keeping flavors, ABI splits, and release outputs intact.
+val resolvedVersionName = android.defaultConfig.versionName ?: "2.3.12"
+val mirrorPlaystoreUniversalDebugApk by tasks.registering(Copy::class) {
+    val sourceApk = layout.buildDirectory.file("outputs/apk/playstore/debug/KUMO_${resolvedVersionName}_universal.apk")
+    val targetDir = layout.buildDirectory.dir("outputs/apk/debug")
+    mustRunAfter(tasks.matching { it.name == "assemblePlaystoreDebug" })
+    from(sourceApk)
+    into(targetDir)
+    rename { "app-debug.apk" }
+    onlyIf { sourceApk.get().asFile.exists() }
+}
+
+tasks.matching { it.name == "assemblePlaystoreDebug" || it.name == "assembleDebug" }.configureEach {
+    finalizedBy(mirrorPlaystoreUniversalDebugApk)
 }

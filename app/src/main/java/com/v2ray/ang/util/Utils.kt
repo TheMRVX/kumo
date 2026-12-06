@@ -81,29 +81,88 @@ object Utils {
      * @return The decoded string, or an empty string if decoding fails.
      */
     fun decode(text: String?): String {
-        return tryDecodeBase64(text) ?: text?.trimEnd('=')?.let { tryDecodeBase64(it) }.orEmpty()
+        val candidate = normalizeBase64Candidate(text) ?: return ""
+        return tryDecodeBase64(candidate.cleaned, candidate.isUrlSafe).orEmpty()
+    }
+
+    private data class Base64Candidate(
+        val cleaned: String,
+        val isUrlSafe: Boolean
+    )
+
+    /**
+     * Fast pre-validation and BOM/whitespace/padding normalization before calling Android's Base64
+     * decoder. Returns null immediately for non-base64 inputs (plain-text URIs, URLs, JSON, HTML)
+     * so speculative decode calls do not throw or spam error logs.
+     */
+    private fun normalizeBase64Candidate(text: String?): Base64Candidate? {
+        if (text.isNullOrBlank()) return null
+
+        val startIndex = if (text[0] == '\uFEFF') 1 else 0
+        var hasStandard = false
+        var hasUrlSafe = false
+        var sawPadding = false
+        var dataLen = 0
+        var hasWhitespace = false
+
+        for (i in startIndex until text.length) {
+            val c = text[i]
+            when {
+                c == ' ' || c == '\n' || c == '\r' || c == '\t' -> hasWhitespace = true
+                c == '=' -> sawPadding = true
+                sawPadding -> return null
+                (c in 'A'..'Z') || (c in 'a'..'z') || (c in '0'..'9') -> dataLen++
+                c == '+' || c == '/' -> {
+                    if (hasUrlSafe) return null
+                    hasStandard = true
+                    dataLen++
+                }
+                c == '-' || c == '_' -> {
+                    if (hasStandard) return null
+                    hasUrlSafe = true
+                    dataLen++
+                }
+                else -> return null
+            }
+        }
+
+        if (dataLen < 2 || dataLen % 4 == 1) return null
+
+        val cleaned = if (!hasWhitespace && !sawPadding && startIndex == 0) {
+            text
+        } else {
+            val sb = StringBuilder(dataLen)
+            for (i in startIndex until text.length) {
+                val c = text[i]
+                if (c != ' ' && c != '\n' && c != '\r' && c != '\t' && c != '=') {
+                    sb.append(c)
+                }
+            }
+            sb.toString()
+        }
+
+        return Base64Candidate(cleaned = cleaned, isUrlSafe = hasUrlSafe)
     }
 
     /**
-     * Try to decode a base64 encoded string.
+     * Try to decode a validated base64 encoded string.
      *
-     * @param text The base64 encoded string.
+     * @param text The normalized unpadded base64 encoded string.
+     * @param isUrlSafe Whether the input uses URL-safe base64 alphabet (- and _).
      * @return The decoded string, or null if decoding fails.
      */
-    private fun tryDecodeBase64(text: String?): String? {
-        if (text.isNullOrEmpty()) return null
-
-        try {
-            return Base64.decode(text, Base64.NO_WRAP).toString(Charsets.UTF_8)
+    private fun tryDecodeBase64(text: String, isUrlSafe: Boolean): String? {
+        val flags = if (isUrlSafe) Base64.NO_WRAP or Base64.URL_SAFE else Base64.NO_WRAP
+        return try {
+            Base64.decode(text, flags).toString(Charsets.UTF_8)
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to decode standard base64", e)
+            LogUtil.d(
+                AppConfig.TAG,
+                "Failed to decode ${if (isUrlSafe) "URL-safe" else "standard"} base64",
+                e
+            )
+            null
         }
-        try {
-            return Base64.decode(text, Base64.NO_WRAP.or(Base64.URL_SAFE)).toString(Charsets.UTF_8)
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to decode URL-safe base64", e)
-        }
-        return null
     }
 
     /**

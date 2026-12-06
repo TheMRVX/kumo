@@ -124,11 +124,16 @@ class RealPingWorkerService(
         }
 
         val configResult = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
-        if (!configResult.status) {
+        if (!configResult.status || configResult.content.isBlank()) {
             return retFailure
         }
         return RealPingExecutionLimiter.run(config.configType) {
-            CoreNativeManager.measureOutboundDelay(configResult.content, SettingsManager.getDelayTestUrl())
+            if (!scope.isActive) return@run retFailure
+            CoreNativeManager.measureOutboundDelay(
+                config = configResult.content,
+                testUrl = SettingsManager.getDelayTestUrl(),
+                profileGuid = guid
+            )
         }
     }
 

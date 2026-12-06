@@ -72,13 +72,39 @@ object CoreNativeManager {
      *
      * @param config The configuration JSON string
      * @param testUrl The URL to test against
+     * @param profileGuid Optional non-secret server GUID for diagnostic logging
      * @return Delay in milliseconds, or -1 if test failed
      */
-    fun measureOutboundDelay(config: String, testUrl: String): Long {
+    fun measureOutboundDelay(
+        config: String,
+        testUrl: String,
+        profileGuid: String? = null
+    ): Long {
+        return measureOutboundDelayWith(
+            config = config,
+            testUrl = testUrl,
+            profileGuid = profileGuid,
+            measure = Libv2ray::measureOutboundDelay
+        )
+    }
+
+    internal fun measureOutboundDelayWith(
+        config: String,
+        testUrl: String,
+        profileGuid: String? = null,
+        measure: (String, String) -> Long,
+        onFailure: (String, Exception) -> Unit = { message, error ->
+            LogUtil.d(AppConfig.TAG, message, error)
+        }
+    ): Long {
+        if (config.isBlank() || testUrl.isBlank()) {
+            return -1L
+        }
         return try {
-            Libv2ray.measureOutboundDelay(config, testUrl)
+            measure(config, testUrl)
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to measure outbound delay", e)
+            val target = profileGuid?.takeIf { it.isNotBlank() }?.let { " for profile=$it" }.orEmpty()
+            onFailure("CoreNativeManager: measureOutboundDelay failed$target", e)
             -1L
         }
     }
