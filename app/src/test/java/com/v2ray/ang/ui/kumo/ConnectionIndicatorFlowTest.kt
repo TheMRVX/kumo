@@ -1,7 +1,10 @@
 package com.v2ray.ang.ui.kumo
 
+import com.v2ray.ang.R
+import com.v2ray.ang.core.resolveServiceStartToastRes
 import com.v2ray.ang.dto.ConnectionTestResult
 import com.v2ray.ang.ui.kumo.components.formatConnectionDuration
+import com.v2ray.ang.ui.kumo.components.shouldShowConnectionTimer
 import com.v2ray.ang.ui.main.ConnectionIndicatorState
 import com.v2ray.ang.ui.main.ConnectionStatus
 import com.v2ray.ang.ui.main.MainStatus
@@ -14,7 +17,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
@@ -206,5 +211,46 @@ class ConnectionIndicatorFlowTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun shouldShowConnectionTimer_hidesWhenInactiveAndRevealsWhenConnected() {
+        assertFalse(shouldShowConnectionTimer(ConnectionStatus.DISCONNECTED))
+        assertFalse(shouldShowConnectionTimer(ConnectionStatus.CONNECTING))
+        assertTrue(shouldShowConnectionTimer(ConnectionStatus.CONNECTED))
+    }
+
+    @Test
+    fun resolveServiceStartToastRes_suppressesDuplicateStartToastForInAppStarts() {
+        // In-app start without proxy sharing emits no pre-start toast (avoids duplicate with StateStartSuccess)
+        assertNull(
+            resolveServiceStartToastRes(
+                proxySharingEnabled = false,
+                showStartToast = false
+            )
+        )
+        // Headless toggle start without proxy sharing still shows starting toast
+        assertEquals(
+            R.string.toast_services_start,
+            resolveServiceStartToastRes(
+                proxySharingEnabled = false,
+                showStartToast = true
+            )
+        )
+        // Proxy sharing security warning always takes precedence
+        assertEquals(
+            R.string.toast_warning_pref_proxysharing_short,
+            resolveServiceStartToastRes(
+                proxySharingEnabled = true,
+                showStartToast = false
+            )
+        )
+        assertEquals(
+            R.string.toast_warning_pref_proxysharing_short,
+            resolveServiceStartToastRes(
+                proxySharingEnabled = true,
+                showStartToast = true
+            )
+        )
     }
 }

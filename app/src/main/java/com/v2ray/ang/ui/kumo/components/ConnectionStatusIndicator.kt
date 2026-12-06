@@ -1,18 +1,28 @@
 package com.v2ray.ang.ui.kumo.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,6 +34,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,9 +69,13 @@ internal fun formatConnectionDuration(durationSeconds: Long): String {
     return String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
 }
 
+internal fun shouldShowConnectionTimer(status: ConnectionStatus): Boolean =
+    status == ConnectionStatus.CONNECTED
+
 /**
- * Minimal obsidian/crimson pill indicator displaying live VPN connection status
- * alongside a tabular-numeral session duration timer (`HH:MM:SS`).
+ * Minimal obsidian/crimson pill indicator displaying live VPN connection status.
+ * Keeps the session timer tucked away while inactive and smoothly expands horizontally
+ * to reveal the tabular-numeral duration timer (`HH:MM:SS`) once connected.
  */
 @Composable
 fun ConnectionStatusIndicator(
@@ -73,6 +90,7 @@ fun ConnectionStatusIndicator(
 
     val isConnected = state.status == ConnectionStatus.CONNECTED
     val isConnecting = state.status == ConnectionStatus.CONNECTING
+    val showTimer = shouldShowConnectionTimer(state.status)
     val showSpinner = (isConnecting || state.isTesting) && !reducedMotion
 
     val containerColor by animateColorAsState(
@@ -111,14 +129,57 @@ fun ConnectionStatusIndicator(
         isConnecting -> stringResource(R.string.kumo_connecting)
         else -> stringResource(R.string.kumo_disconnected)
     }
-    val formattedDuration = formatConnectionDuration(
-        if (isConnected) state.durationSeconds else 0L
-    )
-    val accessibleSummary = stringResource(
-        R.string.kumo_acc_connection_status_duration,
-        statusText,
-        formattedDuration
-    )
+
+    // Retain the last active timestamp briefly during the collapse transition so the timer
+    // does not flash 00:00:00 while shrinking back into the capsule on disconnect.
+    var displayedDuration by remember { mutableStateOf(formatConnectionDuration(0L)) }
+    if (showTimer) {
+        displayedDuration = formatConnectionDuration(state.durationSeconds)
+    }
+
+    val accessibleSummary = if (showTimer) {
+        stringResource(
+            R.string.kumo_acc_connection_status_duration,
+            statusText,
+            displayedDuration
+        )
+    } else {
+        statusText
+    }
+
+    val timerEnter = if (reducedMotion) {
+        EnterTransition.None
+    } else {
+        expandHorizontally(
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            expandFrom = Alignment.Start
+        ) + fadeIn(
+            animationSpec = tween(
+                durationMillis = KumoMotion.StandardMs,
+                delayMillis = 40,
+                easing = FastOutSlowInEasing
+            )
+        )
+    }
+    val timerExit = if (reducedMotion) {
+        ExitTransition.None
+    } else {
+        shrinkHorizontally(
+            animationSpec = tween(
+                durationMillis = KumoMotion.StandardMs,
+                easing = FastOutSlowInEasing
+            ),
+            shrinkTowards = Alignment.Start
+        ) + fadeOut(
+            animationSpec = tween(
+                durationMillis = KumoMotion.FastMs,
+                easing = FastOutSlowInEasing
+            )
+        )
+    }
 
     Row(
         modifier = modifier
@@ -134,8 +195,7 @@ fun ConnectionStatusIndicator(
                 shape = KumoRadius.pillShape
             )
             .padding(horizontal = KumoSpacing.md, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(KumoSpacing.sm)
+        verticalAlignment = Alignment.CenterVertically
     ) {
         if (showSpinner) {
             CircularProgressIndicator(
@@ -151,36 +211,62 @@ fun ConnectionStatusIndicator(
             )
         }
 
-        Text(
-            text = statusText,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (isConnected || isConnecting) KumoColor.TextPrimary else KumoColor.TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .testTag("kumo_connection_status_label")
-        )
+        Spacer(modifier = Modifier.width(KumoSpacing.sm))
 
         Box(
             modifier = Modifier
-                .width(KumoBorder.hairline)
-                .height(14.dp)
-                .background(
-                    if (isConnected) KumoColor.AkatsukiBorderActive.copy(alpha = 0.55f)
-                    else KumoColor.WhiteHairline
+                .weight(1f, fill = false)
+                .then(
+                    if (reducedMotion) {
+                        Modifier
+                    } else {
+                        Modifier.animateContentSize(
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            )
+                        )
+                    }
                 )
-        )
-
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        ) {
             Text(
-                text = formattedDuration,
-                style = KumoTextStyles.telemetryValue,
-                color = if (isConnected) KumoColor.TextPrimary else KumoColor.TextTertiary,
+                text = statusText,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (isConnected || isConnecting) KumoColor.TextPrimary else KumoColor.TextSecondary,
                 maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.testTag("kumo_connection_duration_timer")
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("kumo_connection_status_label")
             )
+        }
+
+        AnimatedVisibility(
+            visible = showTimer,
+            enter = timerEnter,
+            exit = timerExit
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(modifier = Modifier.width(KumoSpacing.sm))
+
+                Box(
+                    modifier = Modifier
+                        .width(KumoBorder.hairline)
+                        .height(14.dp)
+                        .background(KumoColor.AkatsukiBorderActive.copy(alpha = 0.55f))
+                )
+
+                Spacer(modifier = Modifier.width(KumoSpacing.sm))
+
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Text(
+                        text = displayedDuration,
+                        style = KumoTextStyles.telemetryValue,
+                        color = KumoColor.TextPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.testTag("kumo_connection_duration_timer")
+                    )
+                }
+            }
         }
     }
 }
