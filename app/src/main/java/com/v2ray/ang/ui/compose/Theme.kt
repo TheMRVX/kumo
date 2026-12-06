@@ -213,9 +213,8 @@ fun AppTheme(
             typography = typography
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                AppSnackbarBridge(controller = snackbarController)
                 content()
-                AppSnackbarHost(hostState = snackbarController.hostState)
+                com.v2ray.ang.ui.kumo.components.KumoToastHost()
             }
         }
     }

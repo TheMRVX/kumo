@@ -356,6 +356,33 @@ fun rememberIsPersianLocale(): Boolean {
     }
 }
 
+/**
+ * Converts ASCII digits (`0`-`9`) to Persian digits (`۰`-`۹`) when the active locale is Persian,
+ * ensuring server test counters (e.g. `3 / 12` -> `۳ / ۱۲`) remain consistent with localized counts.
+ */
+internal fun localizeDigitsForLocale(text: String, locale: java.util.Locale): String {
+    if (!locale.language.equals("fa", ignoreCase = true)) return text
+    val builder = StringBuilder(text.length)
+    for (ch in text) {
+        if (ch in '0'..'9') {
+            builder.append(('\u06F0'.code + (ch - '0')).toChar())
+        } else {
+            builder.append(ch)
+        }
+    }
+    return builder.toString()
+}
+
+@Composable
+fun rememberLocalizedProgressText(progressText: String?): String? {
+    if (progressText.isNullOrBlank()) return progressText
+    val configuration = LocalConfiguration.current
+    return remember(progressText, configuration) {
+        val locale = ConfigurationCompat.getLocales(configuration)[0] ?: java.util.Locale.getDefault()
+        localizeDigitsForLocale(progressText, locale)
+    }
+}
+
 @Composable
 fun rememberKumoTypography(isPersian: Boolean = rememberIsPersianLocale()): Typography {
     if (!isPersian) return EnglishKumoTypography

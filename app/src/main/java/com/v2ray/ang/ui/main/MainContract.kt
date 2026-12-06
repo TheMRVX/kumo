@@ -54,7 +54,8 @@ data class MainUiState(
     val shareQRCodeBitmap: android.graphics.Bitmap? = null,
     val activeSubscription: ActiveSubscriptionUiModel? = null,
     val isSubscriptionSyncing: Boolean = false,
-    val isSmartConnecting: Boolean = false
+    val isSmartConnecting: Boolean = false,
+    val isInitialServersLoaded: Boolean = false
 )
 
 /**

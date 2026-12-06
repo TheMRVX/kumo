@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -362,6 +363,10 @@ fun AccountSettingsSheet(
                 Spacer(modifier = Modifier.height(KumoSpacing.md))
 
                 // Action Buttons: Paste & Scan QR (>= 48dp height)
+                val clipboardEmptyMsg = stringResource(R.string.kumo_clipboard_empty)
+                val clipboardInvalidMsg = stringResource(R.string.kumo_clipboard_invalid_content)
+                val syncPausedHint = stringResource(R.string.kumo_sync_actions_disabled_hint)
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(KumoSpacing.sm)
@@ -372,6 +377,11 @@ fun AccountSettingsSheet(
                             .heightIn(min = KumoLayout.MinTouchTarget)
                             .testTag("kumo_settings_paste_button")
                             .alpha(if (isSyncing) 0.55f else 1f)
+                            .semantics {
+                                if (isSyncing) {
+                                    stateDescription = syncPausedHint
+                                }
+                            }
                             .kumoCard(
                                 shape = KumoRadius.controlShape,
                                 backgroundColor = KumoColor.ElevatedSurface
@@ -382,15 +392,20 @@ fun AccountSettingsSheet(
                                 role = Role.Button,
                                 onClick = {
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    val text = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
-                                        ?.getItemAt(0)?.text?.toString().orEmpty().trim()
-                                    if (text.isNotBlank()) {
-                                        submitSubscriptionInput(text)
-                                    } else {
-                                        KumoToastManager.show(
-                                            context.getString(R.string.kumo_clipboard_empty_or_invalid),
-                                            ToastType.WARNING
-                                        )
+                                    val rawText = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
+                                        ?.getItemAt(0)?.text?.toString()
+                                    when (val result = com.v2ray.ang.ui.kumo.classifyClipboardContent(rawText)) {
+                                        com.v2ray.ang.ui.kumo.ClipboardImportResult.Empty -> {
+                                            KumoToastManager.show(clipboardEmptyMsg, ToastType.WARNING)
+                                        }
+
+                                        com.v2ray.ang.ui.kumo.ClipboardImportResult.InvalidContent -> {
+                                            KumoToastManager.show(clipboardInvalidMsg, ToastType.WARNING)
+                                        }
+
+                                        is com.v2ray.ang.ui.kumo.ClipboardImportResult.Valid -> {
+                                            submitSubscriptionInput(result.text)
+                                        }
                                     }
                                 }
                             )
@@ -418,6 +433,11 @@ fun AccountSettingsSheet(
                             .heightIn(min = KumoLayout.MinTouchTarget)
                             .testTag("kumo_settings_scan_qr_button")
                             .alpha(if (isSyncing) 0.55f else 1f)
+                            .semantics {
+                                if (isSyncing) {
+                                    stateDescription = syncPausedHint
+                                }
+                            }
                             .kumoCard(
                                 shape = KumoRadius.controlShape,
                                 backgroundColor = KumoColor.ElevatedSurface
@@ -446,6 +466,28 @@ fun AccountSettingsSheet(
                             text = stringResource(R.string.kumo_scan_qr),
                             style = MaterialTheme.typography.labelLarge,
                             color = KumoColor.TextPrimary
+                        )
+                    }
+                }
+
+                if (isSyncing) {
+                    Spacer(modifier = Modifier.height(KumoSpacing.sm))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("kumo_sync_disabled_hint"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(KumoSpacing.xs)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(12.dp),
+                            strokeWidth = 1.5.dp,
+                            color = KumoColor.AkatsukiRedVibrant
+                        )
+                        Text(
+                            text = syncPausedHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = KumoColor.TextSecondary
                         )
                     }
                 }
@@ -579,11 +621,9 @@ fun AccountSettingsSheet(
                     Language.ENGLISH.code -> stringResource(R.string.kumo_language_english_full)
                     else -> stringResource(R.string.kumo_language_auto)
                 }
-                val langBadge = if (isFa) {
-                    stringResource(R.string.kumo_lang_persian)
-                } else {
-                    stringResource(R.string.kumo_lang_english)
-                }
+                val langBadge = stringResource(
+                    com.v2ray.ang.ui.kumo.resolveLanguageSwitchLabelRes(isFa)
+                )
 
                 Row(
                     modifier = Modifier

@@ -111,18 +111,35 @@ class KumoMainActivity : HelperBaseComponentActivity() {
     }
 
     private fun startV2Ray() {
-        val currentGuid = mainViewModel.uiState.value.selectedGuid
-        if (currentGuid.isNullOrEmpty()) {
-            // Auto-select first server if none selected
-            val firstServer = mainViewModel.serversForGroup(mainViewModel.uiState.value.selectedGroupId).value.firstOrNull()
-            if (firstServer != null) {
-                setSelectServer(firstServer.guid)
-            } else {
+        val state = mainViewModel.uiState.value
+        val servers = mainViewModel.serversForGroup(state.selectedGroupId).value
+        when (com.v2ray.ang.ui.main.resolveConnectReadiness(state.isInitialServersLoaded, state.selectedGuid, servers)) {
+            com.v2ray.ang.ui.main.ConnectReadiness.LoadingServers -> {
+                KumoToastManager.show(
+                    getString(R.string.kumo_loading_servers),
+                    ToastType.INFO
+                )
+                return
+            }
+
+            com.v2ray.ang.ui.main.ConnectReadiness.NoServersAvailable -> {
+                KumoToastManager.show(
+                    getString(R.string.kumo_no_servers),
+                    ToastType.WARNING
+                )
+                return
+            }
+
+            com.v2ray.ang.ui.main.ConnectReadiness.RequiresExplicitSelection -> {
                 KumoToastManager.show(
                     getString(R.string.kumo_no_server_selected),
                     ToastType.WARNING
                 )
                 return
+            }
+
+            is com.v2ray.ang.ui.main.ConnectReadiness.Ready -> {
+                // Explicit valid server is selected; proceed with start.
             }
         }
         if (Build.VERSION.SDK_INT >= 37) {

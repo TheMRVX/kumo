@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
-import com.v2ray.ang.ui.compose.AppSnackbarManager
 import com.v2ray.ang.ui.compose.ToastType
 import com.v2ray.ang.ui.kumo.components.KumoToastManager
 import com.v2ray.ang.ui.kumo.components.ToastType as KumoToastType
@@ -19,21 +18,35 @@ private fun runOnMain(block: () -> Unit) {
     }
 }
 
+internal fun normalizeToastMessage(
+    message: CharSequence,
+    type: ToastType,
+    fallbackErrorMessage: String
+): String? {
+    val trimmed = message.toString().trim()
+    if (trimmed.isNotEmpty()) return trimmed
+    return if (type == ToastType.ERROR) fallbackErrorMessage.trim().takeIf { it.isNotEmpty() } else null
+}
+
 internal fun dispatchInAppToast(
     message: CharSequence,
     type: ToastType,
     long: Boolean = false,
-    tryKumoToast: (String, KumoToastType) -> Boolean = KumoToastManager::tryShow,
-    tryAppSnackbar: (CharSequence, ToastType, Boolean) -> Boolean = AppSnackbarManager::show
+    fallbackErrorMessage: String = "",
+    tryKumoToast: (String, KumoToastType, Boolean) -> Boolean = KumoToastManager::tryShow
 ): Boolean {
+    val resolvedMessage = normalizeToastMessage(
+        message = message,
+        type = type,
+        fallbackErrorMessage = fallbackErrorMessage
+    ) ?: return true
+
     val kumoType = when (type) {
         ToastType.SUCCESS -> KumoToastType.SUCCESS
         ToastType.ERROR -> KumoToastType.ERROR
         ToastType.INFO, ToastType.NORMAL -> KumoToastType.INFO
     }
-    if (tryKumoToast(message.toString(), kumoType)) return true
-
-    return tryAppSnackbar(message, type, long)
+    return tryKumoToast(resolvedMessage, kumoType, long)
 }
 
 private fun Context.dispatchMessage(
@@ -41,12 +54,27 @@ private fun Context.dispatchMessage(
     type: ToastType,
     long: Boolean = false
 ) {
-    if (dispatchInAppToast(message = message, type = type, long = long)) return
+    val fallbackError = if (type == ToastType.ERROR) getString(com.v2ray.ang.R.string.toast_failure) else ""
+    val resolvedMessage = normalizeToastMessage(
+        message = message,
+        type = type,
+        fallbackErrorMessage = fallbackError
+    ) ?: return
+
+    if (dispatchInAppToast(
+            message = resolvedMessage,
+            type = type,
+            long = long,
+            fallbackErrorMessage = fallbackError
+        )
+    ) {
+        return
+    }
 
     val appContext = applicationContext
     val duration = if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
     runOnMain {
-        Toast.makeText(appContext, message, duration).show()
+        Toast.makeText(appContext, resolvedMessage, duration).show()
     }
 }
 

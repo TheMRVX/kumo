@@ -122,11 +122,48 @@ internal fun resolveDisplayedPingMillis(
 }
 
 /**
- * Selects the reachable server with the lowest positive measured latency, or `null` when no server
- * has been tested successfully yet.
+ * Selects the reachable server with the lowest positive measured latency from the fresh results
+ * recorded during the current Smart Connect test batch, ignoring any previously cached delays.
  */
-internal fun selectFastestTestedServer(servers: List<ServersCache>): ServersCache? =
-    servers.filter { it.testDelayMillis > 0L }.minByOrNull { it.testDelayMillis }
+internal fun selectFastestFromFreshResults(
+    servers: List<ServersCache>,
+    freshDelays: Map<String, Long>
+): ServersCache? = servers
+    .mapNotNull { server ->
+        val freshDelay = freshDelays[server.guid]?.takeIf { it > 0L } ?: return@mapNotNull null
+        server to freshDelay
+    }
+    .minByOrNull { (_, delay) -> delay }
+    ?.first
+
+/**
+ * Deterministic connection readiness decision so tapping Connect never falsely warns during cold-start
+ * loading and never silently auto-connects to an unselected server.
+ */
+internal sealed interface ConnectReadiness {
+    data object LoadingServers : ConnectReadiness
+    data object NoServersAvailable : ConnectReadiness
+    data object RequiresExplicitSelection : ConnectReadiness
+    data class Ready(val guid: String) : ConnectReadiness
+}
+
+internal fun resolveConnectReadiness(
+    isInitialServersLoaded: Boolean,
+    selectedGuid: String?,
+    servers: List<ServersCache>
+): ConnectReadiness {
+    val normalizedGuid = selectedGuid?.takeIf { it.isNotBlank() }
+    if (normalizedGuid != null && servers.any { it.guid == normalizedGuid }) {
+        return ConnectReadiness.Ready(normalizedGuid)
+    }
+    if (!isInitialServersLoaded) {
+        return ConnectReadiness.LoadingServers
+    }
+    if (servers.isEmpty()) {
+        return ConnectReadiness.NoServersAvailable
+    }
+    return ConnectReadiness.RequiresExplicitSelection
+}
 
 class MainViewModel(
     application: Application,
@@ -205,6 +242,7 @@ class MainViewModel(
     private val testRequests = MainTestRequests()
     private var bulkTestJob: Job? = null
     private var pendingSmartConnectRequestId: String? = null
+    private val smartConnectFreshDelays = ConcurrentHashMap<String, Long>()
 
     private val initialPageReady = CompletableDeferred<Unit>()
 
@@ -263,6 +301,9 @@ class MainViewModel(
 
             is MainServiceEvent.MeasureConfigSuccess -> {
                 val request = testRequests.bulk?.takeIf { it.id == event.requestId } ?: return
+                if (pendingSmartConnectRequestId == request.id) {
+                    smartConnectFreshDelays[event.result.guid] = event.result.delayMillis
+                }
                 queueTestResult(event.result, request)
             }
 
@@ -291,6 +332,7 @@ class MainViewModel(
                 if (testRequests.completeBulk(event.requestId) != null) {
                     if (pendingSmartConnectRequestId == event.requestId) {
                         pendingSmartConnectRequestId = null
+                        smartConnectFreshDelays.clear()
                     }
                     cancelPendingTestResults()
                     resetTestStatus()
@@ -337,10 +379,15 @@ class MainViewModel(
         MainStatus.Disconnected -> dataSource.getString(R.string.connection_not_connected)
         MainStatus.Connected -> dataSource.getString(R.string.connection_connected)
         MainStatus.Testing -> dataSource.getString(R.string.connection_test_testing)
-        is MainStatus.TestProgress -> dataSource.getString(
-            R.string.connection_running_task_left,
-            status.progress
-        )
+        is MainStatus.TestProgress -> {
+            val locale = androidx.core.os.ConfigurationCompat
+                .getLocales(localizedContext.resources.configuration)[0] ?: java.util.Locale.getDefault()
+            val localizedProgress = com.v2ray.ang.ui.kumo.theme.localizeDigitsForLocale(status.progress, locale)
+            dataSource.getString(
+                R.string.connection_running_task_left,
+                localizedProgress
+            )
+        }
 
         is MainStatus.ConnectionTest -> formatConnectionTestResult(status.result)
     }
@@ -595,11 +642,13 @@ class MainViewModel(
 
                 if (groups.isEmpty()) {
                     cacheMutex.withLock { groupDataCache.clear() }
+                    _uiState.update { it.copy(isInitialServersLoaded = true) }
                     return@launch
                 }
 
                 val selectedServers = loadGroup(selectedGroup, forceRefresh)
                 updateGroupUi(selectedGroup, selectedServers)
+                _uiState.update { it.copy(isInitialServersLoaded = true) }
 
                 if (!initialPageReady.isCompleted) {
                     initialPageReady.complete(Unit)
@@ -623,6 +672,7 @@ class MainViewModel(
             } finally {
                 if (!initialPageReady.isCompleted) {
                     initialPageReady.complete(Unit)
+                    _uiState.update { it.copy(isInitialServersLoaded = true) }
                 }
             }
         }.also { setupGroupJob = it }
@@ -1051,18 +1101,16 @@ class MainViewModel(
             toastError(R.string.kumo_no_servers)
             return
         }
-        val fastest = selectFastestTestedServer(servers)
-        if (fastest != null) {
-            selectAndTriggerSmartConnect(fastest)
-            return
-        }
+        // Always run a fresh probe across all servers so Smart Connect never trusts stale cached pings.
         val requestId = startBulkRealPing(onlyTcp = false) ?: return
+        smartConnectFreshDelays.clear()
         pendingSmartConnectRequestId = requestId
         _uiState.update { it.copy(isSmartConnecting = true) }
     }
 
     private fun selectAndTriggerSmartConnect(server: ServersCache) {
         pendingSmartConnectRequestId = null
+        smartConnectFreshDelays.clear()
         updateSelectedGuid(server.guid)
         _uiState.update { it.copy(isSmartConnecting = false) }
         viewModelScope.launch {
@@ -1074,6 +1122,7 @@ class MainViewModel(
         bulkTestJob?.cancel()
         bulkTestJob = null
         pendingSmartConnectRequestId = null
+        smartConnectFreshDelays.clear()
         testRequests.cancelBulk()
         testRequests.invalidateCurrent()
         cancelPendingTestResults()
@@ -1191,8 +1240,11 @@ class MainViewModel(
     private fun onTestsFinished(requestId: String) {
         val completedRequest = testRequests.completeBulk(requestId) ?: return
         val shouldSmartConnect = pendingSmartConnectRequestId == requestId
-        if (shouldSmartConnect) {
+        val freshSnapshot = if (shouldSmartConnect) {
             pendingSmartConnectRequestId = null
+            smartConnectFreshDelays.toMap().also { smartConnectFreshDelays.clear() }
+        } else {
+            emptyMap()
         }
         resetTestStatus(keepSmartConnecting = shouldSmartConnect)
         viewModelScope.launch(ioDispatcher) {
@@ -1200,7 +1252,10 @@ class MainViewModel(
             val reloadedServers = loadGroup(completedRequest.groupId, forceRefresh = true)
             updateGroupUi(completedRequest.groupId, reloadedServers)
             if (shouldSmartConnect) {
-                val fastest = selectFastestTestedServer(applyKeywordFilter(reloadedServers))
+                val fastest = selectFastestFromFreshResults(
+                    servers = applyKeywordFilter(reloadedServers),
+                    freshDelays = freshSnapshot
+                )
                 if (fastest != null) {
                     selectAndTriggerSmartConnect(fastest)
                 } else {

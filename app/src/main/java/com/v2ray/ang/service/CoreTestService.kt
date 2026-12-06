@@ -141,11 +141,15 @@ class CoreTestService : Service() {
     private fun handleWorkerEvent(event: RealPingEvent, message: TestServiceMessage, requestId: String, onWorkerDone: () -> Unit) {
         when (event) {
             is RealPingEvent.Progress -> {
+                val localized = com.v2ray.ang.handler.AppLocaleManager.localizedContext(this)
+                val locale = androidx.core.os.ConfigurationCompat
+                    .getLocales(localized.resources.configuration)[0] ?: java.util.Locale.getDefault()
+                val displayProgress = com.v2ray.ang.ui.kumo.theme.localizeDigitsForLocale(event.text, locale)
                 NotificationHelper.updateNotification(
                     channelType = NotificationChannelType.CORE_TEST,
                     context = this,
-                    title = getString(R.string.app_name),
-                    content = getString(R.string.connection_running_task_left, event.text)
+                    title = localized.getString(R.string.app_name),
+                    content = localized.getString(R.string.connection_running_task_left, displayProgress)
                 )
                 MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_NOTIFY, event.text, requestId)
             }

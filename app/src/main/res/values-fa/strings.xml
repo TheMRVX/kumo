@@ -572,7 +572,7 @@
     <string name="kumo_subscription_input_hint">شناسه اشتراک یا لینک خود را وارد کنید</string>
     <string name="kumo_update_subscription">بروزرسانی سرورها</string>
     <string name="kumo_bypass_iran">دور زدن سایت‌های ایرانی</string>
-    <string name="kumo_bypass_iran_summary">باز شدن مستقیم سایت‌های داخلی بدون فیلترشکن</string>
+    <string name="kumo_bypass_iran_summary">باز شدن سایت‌های داخلی بدون فیلترشکن</string>
     <string name="kumo_split_tunneling">تفکیک برنامه‌ها</string>
     <string name="kumo_split_tunneling_summary">انتخاب برنامه‌های عبوری از فیلترشکن</string>
     <string name="kumo_auto_connect">اتصال خودکار</string>
@@ -594,12 +594,12 @@
     <string name="kumo_lang_persian">فا</string>
     <string name="kumo_lang_english">EN</string>
     <string name="kumo_telemetry_ping">پینگ</string>
-    <string name="kumo_telemetry_tunnel">تونل</string>
+    <string name="kumo_telemetry_tunnel">اتصال</string>
     <string name="kumo_telemetry_security">امنیت</string>
     <string name="kumo_status_active">فعال</string>
     <string name="kumo_status_standby">آماده‌باش</string>
     <string name="kumo_status_encrypted">رمزنگاری‌شده</string>
-    <string name="kumo_status_unprotected">مستقیم</string>
+    <string name="kumo_status_unprotected">محافظت‌نشده</string>
     <string name="kumo_status_testing">در حال تست…</string>
     <string name="kumo_ping_unavailable">بدون پاسخ</string>
     <string name="kumo_ping_ms">%1$d ms</string>
@@ -649,4 +649,9 @@
     <string name="kumo_acc_connection_status_duration">%1$s، مدت اتصال %2$s</string>
     <string name="kumo_test_connection">تست اتصال</string>
     <string name="kumo_acc_cancel_connection_test">لغو تست اتصال</string>
+    <string name="kumo_toast_paused_hint">متوقف‌شده · برای ادامه لمس کنید</string>
+    <string name="kumo_loading_servers">در حال بارگذاری سرورها…</string>
+    <string name="kumo_clipboard_empty">حافظه موقت خالی است</string>
+    <string name="kumo_clipboard_invalid_content">محتوای حافظه موقت لینک یا کانفیگ معتبر نیست</string>
+    <string name="kumo_sync_actions_disabled_hint">در حال همگام‌سازی اشتراک — دکمه‌ها موقتاً غیرفعال هستند</string>
 </resources>

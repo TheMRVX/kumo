@@ -62,9 +62,9 @@ import com.v2ray.ang.R
 import com.v2ray.ang.enums.Language
 import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
+import androidx.compose.ui.semantics.stateDescription
 import com.v2ray.ang.ui.kumo.components.ActiveServerCard
 import com.v2ray.ang.ui.kumo.components.AkatsukiCloudButton
-import com.v2ray.ang.ui.kumo.components.KumoToastHost
 import com.v2ray.ang.ui.kumo.components.KumoToastManager
 import com.v2ray.ang.ui.kumo.components.TelemetryCapsule
 import com.v2ray.ang.ui.kumo.components.TestConnectionButton
@@ -80,11 +80,67 @@ import com.v2ray.ang.ui.kumo.theme.KumoLayout
 import com.v2ray.ang.ui.kumo.theme.KumoRadius
 import com.v2ray.ang.ui.kumo.theme.KumoSpacing
 import com.v2ray.ang.ui.kumo.theme.KumoTextStyles
+import com.v2ray.ang.ui.kumo.theme.rememberLocalizedProgressText
+import com.v2ray.ang.ui.main.ConnectReadiness
 import com.v2ray.ang.ui.main.MainAction
 import com.v2ray.ang.ui.main.MainStatus
 import com.v2ray.ang.ui.main.MainViewModel
 import com.v2ray.ang.ui.main.MainViewModelEvent
+import com.v2ray.ang.ui.main.resolveConnectReadiness
 import com.v2ray.ang.ui.main.resolveDisplayedPingMillis
+
+internal sealed interface ClipboardImportResult {
+    data object Empty : ClipboardImportResult
+    data object InvalidContent : ClipboardImportResult
+    data class Valid(val text: String) : ClipboardImportResult
+}
+
+private val SUPPORTED_IMPORT_SCHEMES = listOf(
+    "http://",
+    "https://",
+    "vmess://",
+    "vless://",
+    "trojan://",
+    "ss://",
+    "ssr://",
+    "socks://",
+    "socks5://",
+    "wireguard://",
+    "wg://",
+    "hysteria://",
+    "hysteria2://",
+    "hy2://",
+    "tuic://",
+    "naive+https://",
+    "naive+quic://"
+)
+
+private val BASE64_BATCH_REGEX = Regex("^[A-Za-z0-9+/_-]{16,}={0,2}$")
+
+internal fun classifyClipboardContent(rawText: String?): ClipboardImportResult {
+    val trimmed = rawText?.trim().orEmpty()
+    if (trimmed.isEmpty()) return ClipboardImportResult.Empty
+
+    val lines = trimmed.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+    val hasSupportedScheme = lines.any { line ->
+        val lower = line.lowercase(java.util.Locale.ROOT)
+        SUPPORTED_IMPORT_SCHEMES.any { scheme -> lower.startsWith(scheme) }
+    }
+    if (hasSupportedScheme) return ClipboardImportResult.Valid(trimmed)
+
+    if ((trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+        (trimmed.startsWith("[") && trimmed.endsWith("]"))
+    ) {
+        return ClipboardImportResult.Valid(trimmed)
+    }
+
+    val compact = trimmed.filterNot { it.isWhitespace() }
+    if (BASE64_BATCH_REGEX.matches(compact)) {
+        return ClipboardImportResult.Valid(trimmed)
+    }
+
+    return ClipboardImportResult.InvalidContent
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,14 +153,17 @@ fun KumoMainScreen(
     val connectionState by mainViewModel.connectionIndicatorState.collectAsStateWithLifecycle()
     val isRunning = uiState.isRunning
     val isTesting = uiState.isTesting
-    val testProgressText = (uiState.status as? MainStatus.TestProgress)?.progress
+    val rawTestProgressText = (uiState.status as? MainStatus.TestProgress)?.progress
+    val testProgressText = rememberLocalizedProgressText(rawTestProgressText)
     val serversFlow = remember(uiState.selectedGroupId, mainViewModel) {
         mainViewModel.serversForGroup(uiState.selectedGroupId)
     }
     val servers by serversFlow.collectAsStateWithLifecycle()
     val selectedGuid = uiState.selectedGuid
 
-    val activeServer = servers.find { it.guid == selectedGuid } ?: servers.firstOrNull()
+    val activeServer = selectedGuid?.takeIf { it.isNotBlank() }?.let { guid ->
+        servers.find { it.guid == guid }
+    }
     val activeServerName = activeServer?.profile?.remarks
     val activeServerPing = activeServer?.testDelayMillis
     val displayedPingMillis = resolveDisplayedPingMillis(
@@ -115,6 +174,12 @@ fun KumoMainScreen(
 
     var showServerSheet by rememberSaveable { mutableStateOf(false) }
     var showAccountSheet by rememberSaveable { mutableStateOf(false) }
+
+    val loadingServersMsg = stringResource(R.string.kumo_loading_servers)
+    val noServersMsg = stringResource(R.string.kumo_no_servers)
+    val noServerSelectedMsg = stringResource(R.string.kumo_no_server_selected)
+    val clipboardEmptyMsg = stringResource(R.string.kumo_clipboard_empty)
+    val clipboardInvalidMsg = stringResource(R.string.kumo_clipboard_invalid_content)
 
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(mainViewModel, lifecycleOwner) {
@@ -135,15 +200,20 @@ fun KumoMainScreen(
     val handleClipboardPaste: () -> Unit = {
         if (!isSubscriptionSyncing) {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            val text = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
-                ?.getItemAt(0)?.text?.toString().orEmpty().trim()
-            if (text.isNotBlank()) {
-                onAction(MainAction.ImportBatchConfig(text))
-            } else {
-                KumoToastManager.show(
-                    context.getString(R.string.kumo_clipboard_empty_or_invalid),
-                    ToastType.WARNING
-                )
+            val rawText = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)?.text?.toString()
+            when (val result = classifyClipboardContent(rawText)) {
+                ClipboardImportResult.Empty -> {
+                    KumoToastManager.show(clipboardEmptyMsg, ToastType.WARNING)
+                }
+
+                ClipboardImportResult.InvalidContent -> {
+                    KumoToastManager.show(clipboardInvalidMsg, ToastType.WARNING)
+                }
+
+                is ClipboardImportResult.Valid -> {
+                    onAction(MainAction.ImportBatchConfig(result.text))
+                }
             }
         }
     }
@@ -158,6 +228,34 @@ fun KumoMainScreen(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isExpandedLayout = maxWidth >= KumoLayout.ExpandedBreakpoint
+
+        val handleConnectToggle: () -> Unit = {
+            if (isRunning) {
+                onAction(MainAction.ToggleService)
+            } else {
+                when (resolveConnectReadiness(uiState.isInitialServersLoaded, selectedGuid, servers)) {
+                    ConnectReadiness.LoadingServers -> {
+                        KumoToastManager.show(loadingServersMsg, ToastType.INFO)
+                    }
+
+                    ConnectReadiness.NoServersAvailable -> {
+                        KumoToastManager.show(noServersMsg, ToastType.WARNING)
+                        showAccountSheet = true
+                    }
+
+                    ConnectReadiness.RequiresExplicitSelection -> {
+                        KumoToastManager.show(noServerSelectedMsg, ToastType.WARNING)
+                        if (!isExpandedLayout) {
+                            showServerSheet = true
+                        }
+                    }
+
+                    is ConnectReadiness.Ready -> {
+                        onAction(MainAction.ToggleService)
+                    }
+                }
+            }
+        }
 
         Scaffold(
             containerColor = KumoColor.PureBlack,
@@ -196,7 +294,7 @@ fun KumoMainScreen(
                         ) {
                             AkatsukiCloudButton(
                                 connectionState = connectionState,
-                                onToggleClick = { onAction(MainAction.ToggleService) },
+                                onToggleClick = handleConnectToggle,
                                 modifier = Modifier.padding(vertical = KumoSpacing.md)
                             )
 
@@ -273,7 +371,7 @@ fun KumoMainScreen(
 
                     AkatsukiCloudButton(
                         connectionState = connectionState,
-                        onToggleClick = { onAction(MainAction.ToggleService) },
+                        onToggleClick = handleConnectToggle,
                         modifier = Modifier.padding(vertical = KumoSpacing.lg)
                     )
 
@@ -321,9 +419,6 @@ fun KumoMainScreen(
                 }
             }
         }
-
-        // Top-Floating Toast Notification Host
-        KumoToastHost()
 
         // Mobile-Only Server Selection Bottom Sheet
         if (showServerSheet && !isExpandedLayout) {
@@ -378,6 +473,9 @@ fun KumoMainScreen(
     }
 }
 
+internal fun resolveLanguageSwitchLabelRes(isPersian: Boolean): Int =
+    if (isPersian) R.string.kumo_lang_english else R.string.kumo_lang_persian
+
 @Composable
 private fun KumoTopBar(
     isExpandedLayout: Boolean,
@@ -386,11 +484,7 @@ private fun KumoTopBar(
     val currentLang = MmkvManager.decodeSettingsString(AppConfig.PREF_LANGUAGE) ?: Language.AUTO.code
     val isFa = currentLang == Language.PERSIAN.code ||
         (currentLang == Language.AUTO.code && java.util.Locale.getDefault().language == Language.PERSIAN.code)
-    val langLabel = if (isFa) {
-        stringResource(R.string.kumo_lang_persian)
-    } else {
-        stringResource(R.string.kumo_lang_english)
-    }
+    val langLabel = stringResource(resolveLanguageSwitchLabelRes(isFa))
 
     Box(
         modifier = Modifier
@@ -550,12 +644,18 @@ private fun OnboardingCard(
                 )
             }
 
+            val syncingHint = stringResource(R.string.kumo_sync_actions_disabled_hint)
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = KumoLayout.MinTouchTarget)
                     .testTag("kumo_onboarding_paste_button")
                     .alpha(if (isSyncing) 0.68f else 1f)
+                    .semantics {
+                        if (isSyncing) {
+                            stateDescription = syncingHint
+                        }
+                    }
                     .kumoCard(
                         shape = KumoRadius.controlShape,
                         backgroundColor = KumoColor.ElevatedSurface

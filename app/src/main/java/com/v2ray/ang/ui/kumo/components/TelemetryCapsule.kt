@@ -72,7 +72,7 @@ fun TelemetryCapsule(
         else -> stringResource(R.string.kumo_ping_placeholder)
     }
 
-    val tunnelStatus = if (isRunning) {
+    val connectionStatus = if (isRunning) {
         stringResource(R.string.kumo_status_active)
     } else {
         stringResource(R.string.kumo_status_standby)
@@ -165,7 +165,7 @@ fun TelemetryCapsule(
 
         TelemetryDivider()
 
-        // 2. Tunnel Status
+        // 2. Connection Status
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -188,7 +188,7 @@ fun TelemetryCapsule(
                     Spacer(modifier = Modifier.width(6.dp))
                 }
                 Text(
-                    text = tunnelStatus,
+                    text = connectionStatus,
                     style = KumoTextStyles.telemetryValue,
                     color = if (isRunning) KumoColor.TextPrimary else KumoColor.TextSecondary,
                     maxLines = 1,

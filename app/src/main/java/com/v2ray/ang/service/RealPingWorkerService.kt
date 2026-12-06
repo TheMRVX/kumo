@@ -38,6 +38,12 @@ internal object RealPingExecutionLimiter {
     }
 }
 
+internal fun formatRealPingProgress(completed: Int, total: Int): String {
+    val safeTotal = total.coerceAtLeast(0)
+    val safeCompleted = completed.coerceIn(0, safeTotal)
+    return "$safeCompleted / $safeTotal"
+}
+
 /**
  * Worker that runs a batch of real-ping tests independently.
  * Each batch owns its own CoroutineScope/dispatcher and can be cancelled separately.
@@ -53,14 +59,16 @@ class RealPingWorkerService(
     private val dispatcher = Executors.newFixedThreadPool(if (onlyTcp) concurrency * 2 else concurrency).asCoroutineDispatcher()
     private val scope = CoroutineScope(job + dispatcher + CoroutineName("RealPingBatchWorker"))
 
-    private val runningCount = AtomicInteger(0)
-    private val totalCount = AtomicInteger(0)
+    private val completedCount = AtomicInteger(0)
+    private val totalServers = guids.size
 
     fun start() {
+        if (totalServers > 0 && scope.isActive) {
+            onEvent(RealPingEvent.Progress(formatRealPingProgress(0, totalServers)))
+        }
+
         val jobs = guids.map { guid ->
-            totalCount.incrementAndGet()
             scope.launch {
-                runningCount.incrementAndGet()
                 try {
                     val result = if (onlyTcp) startTcping(guid) else startRealPing(guid)
                     if (scope.isActive) {
@@ -69,10 +77,9 @@ class RealPingWorkerService(
                 } catch (_: Throwable) {
                     // ignore
                 } finally {
-                    val count = totalCount.decrementAndGet()
-                    val left = runningCount.decrementAndGet()
+                    val completed = completedCount.incrementAndGet()
                     if (scope.isActive) {
-                        onEvent(RealPingEvent.Progress("$left / $count"))
+                        onEvent(RealPingEvent.Progress(formatRealPingProgress(completed, totalServers)))
                     }
                 }
             }

@@ -572,7 +572,7 @@
     <string name="kumo_subscription_input_hint">Enter Subscription ID or URL</string>
     <string name="kumo_update_subscription">Update Profile</string>
     <string name="kumo_bypass_iran">Bypass Iranian Sites</string>
-    <string name="kumo_bypass_iran_summary">Direct access for domestic websites</string>
+    <string name="kumo_bypass_iran_summary">Open domestic websites without VPN</string>
     <string name="kumo_split_tunneling">App Filtering</string>
     <string name="kumo_split_tunneling_summary">Choose which apps use the VPN</string>
     <string name="kumo_auto_connect">Auto Connect</string>
@@ -594,12 +594,12 @@
     <string name="kumo_lang_persian">فا</string>
     <string name="kumo_lang_english">EN</string>
     <string name="kumo_telemetry_ping">PING</string>
-    <string name="kumo_telemetry_tunnel">TUNNEL</string>
+    <string name="kumo_telemetry_tunnel">CONNECTION</string>
     <string name="kumo_telemetry_security">SECURITY</string>
     <string name="kumo_status_active">Active</string>
     <string name="kumo_status_standby">Standby</string>
     <string name="kumo_status_encrypted">Encrypted</string>
-    <string name="kumo_status_unprotected">Direct</string>
+    <string name="kumo_status_unprotected">Unprotected</string>
     <string name="kumo_status_testing">Testing…</string>
     <string name="kumo_ping_unavailable">Timeout</string>
     <string name="kumo_ping_ms">%1$d ms</string>
@@ -649,4 +649,9 @@
     <string name="kumo_acc_connection_status_duration">%1$s, duration %2$s</string>
     <string name="kumo_test_connection">Test Connection</string>
     <string name="kumo_acc_cancel_connection_test">Cancel connection test</string>
+    <string name="kumo_toast_paused_hint">Paused · tap to resume</string>
+    <string name="kumo_loading_servers">Loading servers…</string>
+    <string name="kumo_clipboard_empty">Clipboard is empty</string>
+    <string name="kumo_clipboard_invalid_content">Clipboard doesn\'t contain a valid link or config</string>
+    <string name="kumo_sync_actions_disabled_hint">Syncing subscription — actions temporarily paused</string>
 </resources>
