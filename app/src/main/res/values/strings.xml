@@ -564,6 +564,7 @@
     <string name="kumo_connecting">Securing connection…</string>
     <string name="kumo_connected">Connected</string>
     <string name="kumo_disconnected">Disconnected</string>
+    <string name="kumo_connection_unreachable">Unreachable</string>
     <string name="kumo_smart_connect">Smart Connect (Fastest)</string>
     <string name="kumo_select_server">Select Location</string>
     <string name="kumo_ping_all">Test All</string>

@@ -564,6 +564,7 @@
     <string name="kumo_connecting">در حال برقراری ارتباط…</string>
     <string name="kumo_connected">متصل شد</string>
     <string name="kumo_disconnected">قطع شد</string>
+    <string name="kumo_connection_unreachable">عدم اتصال</string>
     <string name="kumo_smart_connect">اتصال هوشمند (سریع‌ترین)</string>
     <string name="kumo_select_server">انتخاب سرور</string>
     <string name="kumo_ping_all">تست پینگ همه سرورها</string>

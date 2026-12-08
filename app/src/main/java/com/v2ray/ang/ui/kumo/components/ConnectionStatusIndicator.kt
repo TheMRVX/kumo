@@ -90,12 +90,14 @@ fun ConnectionStatusIndicator(
 
     val isConnected = state.status == ConnectionStatus.CONNECTED
     val isConnecting = state.status == ConnectionStatus.CONNECTING
+    val isUnreachable = state.status == ConnectionStatus.UNREACHABLE
     val showTimer = shouldShowConnectionTimer(state.status)
     val showSpinner = isConnecting && !reducedMotion
 
     val containerColor by animateColorAsState(
         targetValue = when {
             isConnected -> KumoColor.SelectedSurface
+            isUnreachable -> KumoColor.ErrorSurface
             isConnecting -> KumoColor.ElevatedSurface
             else -> KumoColor.ObsidianCard
         },
@@ -105,6 +107,7 @@ fun ConnectionStatusIndicator(
     val borderColor by animateColorAsState(
         targetValue = when {
             isConnected -> KumoColor.AkatsukiBorderActive
+            isUnreachable -> KumoColor.ErrorBorder
             isConnecting -> KumoColor.AkatsukiRedVibrant.copy(alpha = 0.55f)
             else -> KumoColor.WhiteHairline
         },
@@ -114,6 +117,7 @@ fun ConnectionStatusIndicator(
     val dotColor by animateColorAsState(
         targetValue = when {
             isConnected -> KumoColor.StatusConnected
+            isUnreachable -> KumoColor.PingBad
             isConnecting -> KumoColor.AkatsukiRedVibrant
             else -> KumoColor.TextTertiary
         },
@@ -124,6 +128,7 @@ fun ConnectionStatusIndicator(
     val statusText = when (state.status) {
         ConnectionStatus.CONNECTED -> stringResource(R.string.kumo_connected)
         ConnectionStatus.CONNECTING -> stringResource(R.string.kumo_connecting)
+        ConnectionStatus.UNREACHABLE -> stringResource(R.string.kumo_connection_unreachable)
         ConnectionStatus.DISCONNECTED -> stringResource(R.string.kumo_disconnected)
     }
 
@@ -229,7 +234,11 @@ fun ConnectionStatusIndicator(
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (isConnected || isConnecting) KumoColor.TextPrimary else KumoColor.TextSecondary,
+                color = if (isConnected || isConnecting || isUnreachable) {
+                    KumoColor.TextPrimary
+                } else {
+                    KumoColor.TextSecondary
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("kumo_connection_status_label")

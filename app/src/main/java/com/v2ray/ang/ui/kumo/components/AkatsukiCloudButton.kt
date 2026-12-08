@@ -45,14 +45,22 @@ import com.v2ray.ang.ui.kumo.theme.LocalReducedMotion
 import com.v2ray.ang.ui.main.ConnectionIndicatorState
 import com.v2ray.ang.ui.main.ConnectionStatus
 
+internal fun resolveCloudActionHintRes(status: ConnectionStatus): Int = when (status) {
+    ConnectionStatus.CONNECTED,
+    ConnectionStatus.CONNECTING,
+    ConnectionStatus.UNREACHABLE -> R.string.kumo_tap_to_disconnect
+    ConnectionStatus.DISCONNECTED -> R.string.kumo_tap_to_connect
+}
+
 @Composable
 fun AkatsukiCloudButton(
     connectionState: ConnectionIndicatorState,
     onToggleClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isRunning = connectionState.status == ConnectionStatus.CONNECTED
+    val isConnected = connectionState.status == ConnectionStatus.CONNECTED
     val isConnecting = connectionState.status == ConnectionStatus.CONNECTING
+    val isUnreachable = connectionState.status == ConnectionStatus.UNREACHABLE
 
     val reducedMotion = LocalReducedMotion.current
     val floatSpec = if (reducedMotion) snap<Float>() else tween<Float>(
@@ -67,7 +75,7 @@ fun AkatsukiCloudButton(
     // Purposeful state-change glow & saturation transition (zero idle loops)
     val auraIntensity by animateFloatAsState(
         targetValue = when {
-            isRunning -> 1f
+            isConnected -> 1f
             isConnecting -> 0.45f
             else -> 0f
         },
@@ -76,8 +84,9 @@ fun AkatsukiCloudButton(
     )
     val cloudSaturation by animateFloatAsState(
         targetValue = when {
-            isRunning -> 1f
+            isConnected -> 1f
             isConnecting -> 0.55f
+            isUnreachable -> 0.36f
             else -> 0.16f
         },
         animationSpec = floatSpec,
@@ -85,7 +94,8 @@ fun AkatsukiCloudButton(
     )
     val ringBorderColor by animateColorAsState(
         targetValue = when {
-            isRunning -> KumoColor.AkatsukiBorderActive
+            isConnected -> KumoColor.AkatsukiBorderActive
+            isUnreachable -> KumoColor.ErrorBorder
             isConnecting -> KumoColor.AkatsukiRedVibrant.copy(alpha = 0.55f)
             else -> KumoColor.WhiteHairline
         },
@@ -104,13 +114,10 @@ fun AkatsukiCloudButton(
     val stateLabel = when (connectionState.status) {
         ConnectionStatus.CONNECTED -> stringResource(R.string.kumo_connected)
         ConnectionStatus.CONNECTING -> stringResource(R.string.kumo_connecting)
+        ConnectionStatus.UNREACHABLE -> stringResource(R.string.kumo_connection_unreachable)
         ConnectionStatus.DISCONNECTED -> stringResource(R.string.kumo_disconnected)
     }
-    val actionHint = if (isRunning) {
-        stringResource(R.string.kumo_tap_to_disconnect)
-    } else {
-        stringResource(R.string.kumo_tap_to_connect)
-    }
+    val actionHint = stringResource(resolveCloudActionHintRes(connectionState.status))
 
     Column(
         modifier = modifier,
@@ -157,12 +164,19 @@ fun AkatsukiCloudButton(
                 }
                 .clip(CircleShape)
                 .background(
-                    if (isRunning) KumoColor.SelectedSurface.copy(alpha = 0.72f)
-                    else KumoColor.ObsidianCard.copy(alpha = 0.75f),
+                    when {
+                        isConnected -> KumoColor.SelectedSurface.copy(alpha = 0.72f)
+                        isUnreachable -> KumoColor.ErrorSurface.copy(alpha = 0.65f)
+                        else -> KumoColor.ObsidianCard.copy(alpha = 0.75f)
+                    },
                     CircleShape
                 )
                 .border(
-                    width = if (isRunning || isConnecting) KumoBorder.active else KumoBorder.hairline,
+                    width = if (isConnected || isConnecting || isUnreachable) {
+                        KumoBorder.active
+                    } else {
+                        KumoBorder.hairline
+                    },
                     color = ringBorderColor,
                     shape = CircleShape
                 )

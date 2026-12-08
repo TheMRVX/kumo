@@ -45,6 +45,7 @@ import com.v2ray.ang.ui.kumo.theme.KumoRadius
 import com.v2ray.ang.ui.kumo.theme.KumoSpacing
 import com.v2ray.ang.ui.kumo.theme.KumoTextStyles
 import com.v2ray.ang.ui.kumo.theme.LocalReducedMotion
+import com.v2ray.ang.ui.main.ConnectionStatus
 
 internal sealed interface PingSegmentContent {
     data object SpinnerOnly : PingSegmentContent
@@ -68,10 +69,25 @@ internal fun resolvePingSegmentContent(
     else -> PingSegmentContent.Placeholder
 }
 
+internal fun resolveTelemetryConnectionLabelRes(status: ConnectionStatus): Int = when (status) {
+    ConnectionStatus.CONNECTED -> R.string.kumo_status_active
+    ConnectionStatus.UNREACHABLE -> R.string.kumo_connection_unreachable
+    ConnectionStatus.CONNECTING,
+    ConnectionStatus.DISCONNECTED -> R.string.kumo_status_standby
+}
+
+internal fun resolveTelemetrySecurityLabelRes(status: ConnectionStatus): Int = when (status) {
+    ConnectionStatus.CONNECTED -> R.string.kumo_status_encrypted
+    ConnectionStatus.CONNECTING,
+    ConnectionStatus.UNREACHABLE,
+    ConnectionStatus.DISCONNECTED -> R.string.kumo_status_unprotected
+}
+
 @Composable
 fun TelemetryCapsule(
     pingMillis: Long?,
     isRunning: Boolean,
+    connectionStatus: ConnectionStatus = if (isRunning) ConnectionStatus.CONNECTED else ConnectionStatus.DISCONNECTED,
     isTesting: Boolean = false,
     testProgressText: String? = null,
     onPingClick: () -> Unit,
@@ -105,16 +121,19 @@ fun TelemetryCapsule(
     }
     val testingStateDesc = stringResource(R.string.kumo_status_testing)
 
-    val connectionStatus = if (isRunning) {
-        stringResource(R.string.kumo_status_active)
-    } else {
-        stringResource(R.string.kumo_status_standby)
+    val connectionStatusText = stringResource(resolveTelemetryConnectionLabelRes(connectionStatus))
+    val connectionValueColor = when (connectionStatus) {
+        ConnectionStatus.CONNECTED -> KumoColor.TextPrimary
+        ConnectionStatus.UNREACHABLE -> KumoColor.PingBad
+        ConnectionStatus.CONNECTING,
+        ConnectionStatus.DISCONNECTED -> KumoColor.TextSecondary
     }
 
-    val securityStatus = if (isRunning) {
-        stringResource(R.string.kumo_status_encrypted)
+    val securityStatus = stringResource(resolveTelemetrySecurityLabelRes(connectionStatus))
+    val securityValueColor = if (connectionStatus == ConnectionStatus.CONNECTED) {
+        KumoColor.TextPrimary
     } else {
-        stringResource(R.string.kumo_status_unprotected)
+        KumoColor.TextSecondary
     }
 
     Row(
@@ -216,27 +235,13 @@ fun TelemetryCapsule(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                if (isRunning) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(KumoColor.StatusConnected)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-                Text(
-                    text = connectionStatus,
-                    style = KumoTextStyles.telemetryValue,
-                    color = if (isRunning) KumoColor.TextPrimary else KumoColor.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                text = connectionStatusText,
+                style = KumoTextStyles.telemetryValue,
+                color = connectionValueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = stringResource(R.string.kumo_telemetry_tunnel),
@@ -260,7 +265,7 @@ fun TelemetryCapsule(
             Text(
                 text = securityStatus,
                 style = KumoTextStyles.telemetryValue,
-                color = if (isRunning) KumoColor.TextPrimary else KumoColor.TextSecondary,
+                color = securityValueColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

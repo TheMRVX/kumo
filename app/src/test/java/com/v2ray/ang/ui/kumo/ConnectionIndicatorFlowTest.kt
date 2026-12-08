@@ -9,18 +9,23 @@ import com.v2ray.ang.handler.computeInitialDelayMillis
 import com.v2ray.ang.handler.resolveEffectiveAutoUpdateIntervalMinutes
 import com.v2ray.ang.ui.kumo.components.PingSegmentContent
 import com.v2ray.ang.ui.kumo.components.formatConnectionDuration
+import com.v2ray.ang.ui.kumo.components.resolveCloudActionHintRes
 import com.v2ray.ang.ui.kumo.components.resolveInitialOnboardingLanguageCode
 import com.v2ray.ang.ui.kumo.components.resolveLanguageOnboardingContinueLabelRes
 import com.v2ray.ang.ui.kumo.components.resolvePingSegmentContent
+import com.v2ray.ang.ui.kumo.components.resolveTelemetryConnectionLabelRes
+import com.v2ray.ang.ui.kumo.components.resolveTelemetrySecurityLabelRes
 import com.v2ray.ang.ui.kumo.components.resolveTestConnectionButtonLabelRes
 import com.v2ray.ang.ui.kumo.components.shouldShowConnectionTimer
 import com.v2ray.ang.ui.kumo.sheets.ServerRowTrailingState
 import com.v2ray.ang.ui.kumo.sheets.resolveActiveLanguageSubtitleRes
 import com.v2ray.ang.ui.kumo.sheets.resolveServerRowTrailingState
+import com.v2ray.ang.ui.kumo.sheets.shouldShowSubscriptionSaveButton
 import com.v2ray.ang.ui.main.ConnectionIndicatorState
 import com.v2ray.ang.ui.main.ConnectionStatus
 import com.v2ray.ang.ui.main.MainStatus
 import com.v2ray.ang.ui.main.connectionDurationFlow
+import com.v2ray.ang.ui.main.isConnectionStatusUnreachable
 import com.v2ray.ang.ui.main.resolveConnectionIndicatorState
 import com.v2ray.ang.ui.main.resolveDisplayedPingMillis
 import com.v2ray.ang.ui.main.shouldAutoRefreshSubscriptionsOnOpen
@@ -237,6 +242,7 @@ class ConnectionIndicatorFlowTest {
     fun shouldShowConnectionTimer_hidesWhenInactiveAndRevealsWhenConnected() {
         assertFalse(shouldShowConnectionTimer(ConnectionStatus.DISCONNECTED))
         assertFalse(shouldShowConnectionTimer(ConnectionStatus.CONNECTING))
+        assertFalse(shouldShowConnectionTimer(ConnectionStatus.UNREACHABLE))
         assertTrue(shouldShowConnectionTimer(ConnectionStatus.CONNECTED))
     }
 
@@ -547,5 +553,81 @@ class ConnectionIndicatorFlowTest {
             R.string.kumo_lang_onboarding_continue_fa,
             resolveLanguageOnboardingContinueLabelRes(Language.PERSIAN.code)
         )
+    }
+
+    @Test
+    fun shouldShowSubscriptionSaveButton_onlyVisibleWhenInputIsNonBlank() {
+        assertFalse(shouldShowSubscriptionSaveButton(""))
+        assertFalse(shouldShowSubscriptionSaveButton("   \t\n "))
+        assertTrue(shouldShowSubscriptionSaveButton("https://example.com/sub"))
+    }
+
+    @Test
+    fun unreachableConnection_surfacesUnreachableStatusHidesTimerAndUpdatesTelemetryAndHint() {
+        // Timeout test result marks connection unreachable; positive delay or other states do not
+        assertTrue(
+            isConnectionStatusUnreachable(
+                MainStatus.ConnectionTest(ConnectionTestResult(delayMillis = -1L, errorMessage = "timeout"))
+            )
+        )
+        assertFalse(
+            isConnectionStatusUnreachable(
+                MainStatus.ConnectionTest(ConnectionTestResult(delayMillis = 128L))
+            )
+        )
+        assertFalse(isConnectionStatusUnreachable(MainStatus.Testing))
+        assertFalse(isConnectionStatusUnreachable(MainStatus.Connected))
+        assertFalse(isConnectionStatusUnreachable(MainStatus.Disconnected))
+
+        // Running service with failed probe reports UNREACHABLE and resets duration to 0
+        assertEquals(
+            ConnectionIndicatorState(
+                status = ConnectionStatus.UNREACHABLE,
+                isTesting = false,
+                durationSeconds = 0L
+            ),
+            resolveConnectionIndicatorState(
+                isRunning = true,
+                isConnecting = false,
+                isTesting = false,
+                durationSeconds = 19L,
+                isVerifyingConnection = false,
+                isConnectionUnreachable = true
+            )
+        )
+
+        // While re-verifying from an unreachable state, status shows CONNECTING (never flashing CONNECTED)
+        assertEquals(
+            ConnectionIndicatorState(
+                status = ConnectionStatus.CONNECTING,
+                isTesting = true,
+                durationSeconds = 0L
+            ),
+            resolveConnectionIndicatorState(
+                isRunning = true,
+                isConnecting = false,
+                isTesting = true,
+                durationSeconds = 0L,
+                isVerifyingConnection = true,
+                isConnectionUnreachable = true
+            )
+        )
+
+        // Cloud action hint always shows "Tap to disconnect" while active, connecting, or unreachable
+        assertEquals(R.string.kumo_tap_to_connect, resolveCloudActionHintRes(ConnectionStatus.DISCONNECTED))
+        assertEquals(R.string.kumo_tap_to_disconnect, resolveCloudActionHintRes(ConnectionStatus.CONNECTING))
+        assertEquals(R.string.kumo_tap_to_disconnect, resolveCloudActionHintRes(ConnectionStatus.CONNECTED))
+        assertEquals(R.string.kumo_tap_to_disconnect, resolveCloudActionHintRes(ConnectionStatus.UNREACHABLE))
+
+        // Telemetry CONNECTION and SECURITY cells never falsely report Active/Encrypted on timeout or while connecting
+        assertEquals(R.string.kumo_status_active, resolveTelemetryConnectionLabelRes(ConnectionStatus.CONNECTED))
+        assertEquals(R.string.kumo_connection_unreachable, resolveTelemetryConnectionLabelRes(ConnectionStatus.UNREACHABLE))
+        assertEquals(R.string.kumo_status_standby, resolveTelemetryConnectionLabelRes(ConnectionStatus.CONNECTING))
+        assertEquals(R.string.kumo_status_standby, resolveTelemetryConnectionLabelRes(ConnectionStatus.DISCONNECTED))
+
+        assertEquals(R.string.kumo_status_encrypted, resolveTelemetrySecurityLabelRes(ConnectionStatus.CONNECTED))
+        assertEquals(R.string.kumo_status_unprotected, resolveTelemetrySecurityLabelRes(ConnectionStatus.UNREACHABLE))
+        assertEquals(R.string.kumo_status_unprotected, resolveTelemetrySecurityLabelRes(ConnectionStatus.CONNECTING))
+        assertEquals(R.string.kumo_status_unprotected, resolveTelemetrySecurityLabelRes(ConnectionStatus.DISCONNECTED))
     }
 }

@@ -91,15 +91,20 @@ internal fun connectionDurationFlow(
     }
 }
 
+internal fun isConnectionStatusUnreachable(status: MainStatus): Boolean =
+    (status as? MainStatus.ConnectionTest)?.result?.delayMillis?.let { it < 0L } == true
+
 internal fun resolveConnectionIndicatorState(
     isRunning: Boolean,
     isConnecting: Boolean,
     isTesting: Boolean,
     durationSeconds: Long,
-    isVerifyingConnection: Boolean = false
+    isVerifyingConnection: Boolean = false,
+    isConnectionUnreachable: Boolean = false
 ): ConnectionIndicatorState {
     val status = when {
         isRunning && isVerifyingConnection -> ConnectionStatus.CONNECTING
+        isRunning && isConnectionUnreachable -> ConnectionStatus.UNREACHABLE
         isRunning -> ConnectionStatus.CONNECTED
         isConnecting -> ConnectionStatus.CONNECTING
         else -> ConnectionStatus.DISCONNECTED
@@ -243,7 +248,8 @@ class MainViewModel(
             isConnecting = connecting,
             isTesting = state.isTesting,
             durationSeconds = durationSeconds,
-            isVerifyingConnection = verifyingConnection
+            isVerifyingConnection = verifyingConnection,
+            isConnectionUnreachable = isConnectionStatusUnreachable(state.status)
         )
     }.stateIn(
         scope = viewModelScope,
@@ -313,7 +319,6 @@ class MainViewModel(
                 clearTestingText = false
             )
             MainServiceEvent.StateStartSuccess -> {
-                toastSuccess(R.string.toast_services_success)
                 updateRunningState(running = true, resetDurationTimer = true)
                 testCurrentServerRealPing(isInitialConnectVerification = true)
             }
@@ -330,7 +335,13 @@ class MainViewModel(
             MainServiceEvent.StateStopSuccess -> updateRunningState(running = false)
             is MainServiceEvent.MeasureDelayResult -> {
                 if (!uiState.value.isRunning || !testRequests.completeCurrent(event.requestId)) return
+                val wasVerifyingConnection = verifyingConnectionRequestId == event.requestId
                 clearConnectionVerificationIfMatches(event.requestId)
+                if (event.result.delayMillis < 0L) {
+                    _connectedSinceElapsedMs.value = null
+                } else if (wasVerifyingConnection || _connectedSinceElapsedMs.value == null) {
+                    _connectedSinceElapsedMs.value = clockMillis()
+                }
                 _uiState.update { state ->
                     val updatedTestingGuids = if (testRequests.isTesting) {
                         state.selectedGuid?.let { state.testingServerGuids - it } ?: state.testingServerGuids
@@ -1331,7 +1342,10 @@ class MainViewModel(
     fun testCurrentServerRealPing(isInitialConnectVerification: Boolean = false) {
         if (!uiState.value.isRunning) return
         val requestId = testRequests.beginCurrent()
-        if (isInitialConnectVerification) {
+        val shouldVerify = isInitialConnectVerification ||
+            _connectedSinceElapsedMs.value == null ||
+            isConnectionStatusUnreachable(_uiState.value.status)
+        if (shouldVerify) {
             verifyingConnectionRequestId = requestId
             _isVerifyingConnection.value = true
         } else {

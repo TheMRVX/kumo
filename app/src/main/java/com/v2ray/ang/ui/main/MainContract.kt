@@ -8,7 +8,8 @@ import com.v2ray.ang.dto.LocateTarget
 enum class ConnectionStatus {
     DISCONNECTED,
     CONNECTING,
-    CONNECTED
+    CONNECTED,
+    UNREACHABLE
 }
 
 /** Immutable snapshot of connection status, probe activity, and active session duration. */

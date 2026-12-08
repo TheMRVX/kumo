@@ -15,8 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,50 +42,41 @@ import com.v2ray.ang.ui.kumo.theme.KumoTextStyles
 @Composable
 fun ActiveServerCard(
     serverName: String?,
-    pingMillis: Long?,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    serverCount: Int = 0
 ) {
     val hasServer = !serverName.isNullOrBlank()
-    val subtitleText = if (hasServer) {
-        stringResource(R.string.kumo_tap_to_change)
-    } else {
-        stringResource(R.string.kumo_tap_to_select_location)
+    val subtitleText = when {
+        hasServer && serverCount > 0 -> stringResource(R.string.kumo_servers_count, serverCount)
+        hasServer -> stringResource(R.string.kumo_tap_to_change)
+        else -> stringResource(R.string.kumo_tap_to_select_location)
     }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 68.dp)
+            .heightIn(min = 64.dp)
             .testTag("kumo_active_server_card")
-            .kumoCard(shape = KumoRadius.cardShape)
+            .kumoCard(shape = KumoRadius.surfaceShape)
             .semantics(mergeDescendants = true) {}
             .appleClickable(
                 scaleDown = 0.985f,
                 alphaDown = 0.86f,
-                shape = KumoRadius.cardShape,
+                shape = KumoRadius.surfaceShape,
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.kumo_select_server),
                 onClick = onClick
             )
-            .padding(horizontal = KumoSpacing.lg, vertical = 14.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(KumoColor.ElevatedSurface)
-                .border(KumoBorder.hairline, KumoColor.WhiteHairlineSubtle, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Public,
-                contentDescription = null,
-                tint = KumoColor.AkatsukiRedVibrant,
-                modifier = Modifier.size(22.dp)
-            )
-        }
+        Icon(
+            imageVector = Icons.Default.Public,
+            contentDescription = null,
+            tint = KumoColor.AkatsukiRedVibrant,
+            modifier = Modifier.size(20.dp)
+        )
 
         Spacer(modifier = Modifier.width(14.dp))
 
@@ -102,24 +93,21 @@ fun ActiveServerCard(
             Text(
                 text = subtitleText,
                 style = MaterialTheme.typography.bodySmall,
-                color = KumoColor.TextSecondary,
+                color = KumoColor.TextTertiary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
 
-        if (pingMillis != null && pingMillis != 0L) {
-            Spacer(modifier = Modifier.width(KumoSpacing.sm))
-            PingLatencyBadge(pingMillis = pingMillis)
-        }
-
-        Spacer(modifier = Modifier.width(KumoSpacing.sm))
+        Spacer(modifier = Modifier.width(KumoSpacing.md))
 
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            imageVector = Icons.Default.UnfoldMore,
             contentDescription = null,
-            tint = KumoColor.TextTertiary,
-            modifier = Modifier.size(20.dp)
+            tint = KumoColor.TextSecondary,
+            modifier = Modifier
+                .size(20.dp)
+                .testTag("kumo_active_server_list_indicator")
         )
     }
 }

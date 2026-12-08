@@ -2,8 +2,6 @@ package com.v2ray.ang.ui.kumo
 
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,7 +56,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.v2ray.ang.R
-import com.v2ray.ang.enums.Language
 import androidx.compose.ui.semantics.stateDescription
 import com.v2ray.ang.ui.kumo.components.ActiveServerCard
 import com.v2ray.ang.ui.kumo.components.AkatsukiCloudButton
@@ -71,13 +68,11 @@ import com.v2ray.ang.ui.kumo.modifiers.kumoCard
 import com.v2ray.ang.ui.kumo.sheets.AccountSettingsSheet
 import com.v2ray.ang.ui.kumo.sheets.ServerSelectorContent
 import com.v2ray.ang.ui.kumo.sheets.ServerSelectorSheet
-import com.v2ray.ang.ui.kumo.theme.KumoBorder
 import com.v2ray.ang.ui.kumo.theme.KumoColor
 import com.v2ray.ang.ui.kumo.theme.KumoLayout
 import com.v2ray.ang.ui.kumo.theme.KumoRadius
 import com.v2ray.ang.ui.kumo.theme.KumoSpacing
 import com.v2ray.ang.ui.kumo.theme.KumoTextStyles
-import com.v2ray.ang.ui.kumo.theme.rememberIsPersianLocale
 import com.v2ray.ang.ui.kumo.theme.rememberLocalizedProgressText
 import com.v2ray.ang.ui.main.ConnectReadiness
 import com.v2ray.ang.ui.main.MainAction
@@ -260,9 +255,6 @@ fun KumoMainScreen(
             topBar = {
                 KumoTopBar(
                     isExpandedLayout = isExpandedLayout,
-                    onChangeLanguage = { languageCode ->
-                        onAction(MainAction.ChangeLanguage(languageCode))
-                    },
                     onOpenSettings = { showAccountSheet = true }
                 )
             }
@@ -304,6 +296,7 @@ fun KumoMainScreen(
                             TelemetryCapsule(
                                 pingMillis = displayedPingMillis,
                                 isRunning = isRunning,
+                                connectionStatus = connectionState.status,
                                 isTesting = isTesting,
                                 testProgressText = testProgressText,
                                 onPingClick = handlePingTap,
@@ -384,6 +377,7 @@ fun KumoMainScreen(
                         TelemetryCapsule(
                             pingMillis = displayedPingMillis,
                             isRunning = isRunning,
+                            connectionStatus = connectionState.status,
                             isTesting = isTesting,
                             testProgressText = testProgressText,
                             onPingClick = handlePingTap,
@@ -411,7 +405,7 @@ fun KumoMainScreen(
                     } else {
                         ActiveServerCard(
                             serverName = activeServerName,
-                            pingMillis = displayedPingMillis ?: activeServerPing,
+                            serverCount = servers.size,
                             onClick = { showServerSheet = true },
                             modifier = Modifier
                                 .widthIn(max = 480.dp)
@@ -485,11 +479,12 @@ internal fun resolveLanguageSwitchLabelRes(isPersian: Boolean): Int =
 @Composable
 private fun KumoTopBar(
     isExpandedLayout: Boolean,
-    onChangeLanguage: (String) -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    val isFa = rememberIsPersianLocale()
-    val langLabel = stringResource(resolveLanguageSwitchLabelRes(isFa))
+    val settingsIconSize = 22.dp
+    // Compensate for the invisible inset inside the 48dp borderless touch target so the
+    // visible icon edge aligns flush with the 24dp outer margin of the main content cards.
+    val settingsIconOpticalInset = (KumoLayout.MinTouchTarget - settingsIconSize) / 2
 
     Box(
         modifier = Modifier
@@ -505,8 +500,10 @@ private fun KumoTopBar(
                     else Modifier
                 )
                 .padding(
-                    horizontal = if (isExpandedLayout) KumoSpacing.xxl else KumoSpacing.xl,
-                    vertical = KumoSpacing.md
+                    start = KumoSpacing.xxl,
+                    end = (KumoSpacing.xxl - settingsIconOpticalInset).coerceAtLeast(0.dp),
+                    top = KumoSpacing.sm,
+                    bottom = KumoSpacing.sm
                 ),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -517,62 +514,26 @@ private fun KumoTopBar(
                 color = KumoColor.TextPrimary
             )
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(KumoSpacing.sm)
+            // Account & Settings Button (borderless 48dp circle touch target)
+            Box(
+                modifier = Modifier
+                    .size(KumoLayout.MinTouchTarget)
+                    .testTag("kumo_settings_button")
+                    .clip(CircleShape)
+                    .appleClickable(
+                        shape = CircleShape,
+                        role = Role.Button,
+                        onClickLabel = stringResource(R.string.kumo_acc_open_settings),
+                        onClick = onOpenSettings
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-                // Language Toggle Pill (enforced >= 48dp touch target)
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = KumoLayout.MinTouchTarget)
-                        .widthIn(min = KumoLayout.MinTouchTarget)
-                        .testTag("kumo_language_toggle_button")
-                        .semantics(mergeDescendants = true) {}
-                        .clip(KumoRadius.pillShape)
-                        .background(KumoColor.ElevatedSurface, KumoRadius.pillShape)
-                        .border(KumoBorder.hairline, KumoColor.WhiteHairline, KumoRadius.pillShape)
-                        .appleClickable(
-                            shape = KumoRadius.pillShape,
-                            role = Role.Button,
-                            onClickLabel = stringResource(R.string.kumo_acc_switch_language),
-                            onClick = {
-                                val target = if (isFa) Language.ENGLISH.code else Language.PERSIAN.code
-                                onChangeLanguage(target)
-                            }
-                        )
-                        .padding(horizontal = KumoSpacing.lg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = langLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = KumoColor.TextPrimary
-                    )
-                }
-
-                // Account & Settings Button (enforced 48dp circle touch target)
-                Box(
-                    modifier = Modifier
-                        .size(KumoLayout.MinTouchTarget)
-                        .testTag("kumo_settings_button")
-                        .clip(CircleShape)
-                        .background(KumoColor.ElevatedSurface, CircleShape)
-                        .border(KumoBorder.hairline, KumoColor.WhiteHairline, CircleShape)
-                        .appleClickable(
-                            shape = CircleShape,
-                            role = Role.Button,
-                            onClickLabel = stringResource(R.string.kumo_acc_open_settings),
-                            onClick = onOpenSettings
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Tune,
-                        contentDescription = stringResource(R.string.kumo_acc_open_settings),
-                        tint = KumoColor.TextPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.Tune,
+                    contentDescription = stringResource(R.string.kumo_acc_open_settings),
+                    tint = KumoColor.TextPrimary,
+                    modifier = Modifier.size(settingsIconSize)
+                )
             }
         }
     }

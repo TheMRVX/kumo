@@ -96,6 +96,9 @@ import com.v2ray.ang.util.Utils
 internal fun resolveActiveLanguageSubtitleRes(isPersian: Boolean): Int =
     if (isPersian) R.string.kumo_language_persian_full else R.string.kumo_language_english_full
 
+internal fun shouldShowSubscriptionSaveButton(inputToken: String): Boolean =
+    inputToken.isNotBlank()
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountSettingsSheet(
@@ -318,14 +321,14 @@ fun AccountSettingsSheet(
                     )
                 )
 
-                if (inputToken.isNotBlank() || isSyncing) {
+                if (shouldShowSubscriptionSaveButton(inputToken)) {
                     Spacer(modifier = Modifier.height(KumoSpacing.md))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = KumoLayout.MinTouchTarget)
                             .testTag("kumo_save_subscription_button")
-                            .alpha(if (isSyncing) 0.78f else 1f)
+                            .alpha(if (isSyncing) 0.55f else 1f)
                             .kumoCard(
                                 shape = KumoRadius.controlShape,
                                 backgroundColor = KumoColor.AkatsukiRed,
@@ -333,7 +336,7 @@ fun AccountSettingsSheet(
                                 borderWidth = 0.dp
                             )
                             .appleClickable(
-                                enabled = !isSyncing && inputToken.isNotBlank(),
+                                enabled = !isSyncing,
                                 shape = KumoRadius.controlShape,
                                 role = Role.Button,
                                 onClick = { submitSubscriptionInput() }
@@ -342,25 +345,11 @@ fun AccountSettingsSheet(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (isSyncing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.White
-                            )
-                            Spacer(modifier = Modifier.width(KumoSpacing.sm))
-                            Text(
-                                text = stringResource(R.string.kumo_subscription_syncing),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White
-                            )
-                        } else {
-                            Text(
-                                text = stringResource(R.string.kumo_save_and_fetch),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.kumo_save_and_fetch),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White
+                        )
                     }
                 }
 
@@ -476,24 +465,14 @@ fun AccountSettingsSheet(
 
                 if (isSyncing) {
                     Spacer(modifier = Modifier.height(KumoSpacing.sm))
-                    Row(
+                    Text(
+                        text = syncPausedHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = KumoColor.TextSecondary,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("kumo_sync_disabled_hint"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(KumoSpacing.xs)
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(12.dp),
-                            strokeWidth = 1.5.dp,
-                            color = KumoColor.AkatsukiRedVibrant
-                        )
-                        Text(
-                            text = syncPausedHint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = KumoColor.TextSecondary
-                        )
-                    }
+                            .testTag("kumo_sync_disabled_hint")
+                    )
                 }
             }
 
