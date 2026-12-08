@@ -1,16 +1,30 @@
 package com.v2ray.ang.ui.kumo
 
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.resolveServiceStartToastRes
 import com.v2ray.ang.dto.ConnectionTestResult
+import com.v2ray.ang.enums.Language
+import com.v2ray.ang.handler.computeInitialDelayMillis
+import com.v2ray.ang.handler.resolveEffectiveAutoUpdateIntervalMinutes
+import com.v2ray.ang.ui.kumo.components.PingSegmentContent
 import com.v2ray.ang.ui.kumo.components.formatConnectionDuration
+import com.v2ray.ang.ui.kumo.components.resolveInitialOnboardingLanguageCode
+import com.v2ray.ang.ui.kumo.components.resolveLanguageOnboardingContinueLabelRes
+import com.v2ray.ang.ui.kumo.components.resolvePingSegmentContent
+import com.v2ray.ang.ui.kumo.components.resolveTestConnectionButtonLabelRes
 import com.v2ray.ang.ui.kumo.components.shouldShowConnectionTimer
+import com.v2ray.ang.ui.kumo.sheets.ServerRowTrailingState
+import com.v2ray.ang.ui.kumo.sheets.resolveActiveLanguageSubtitleRes
+import com.v2ray.ang.ui.kumo.sheets.resolveServerRowTrailingState
 import com.v2ray.ang.ui.main.ConnectionIndicatorState
 import com.v2ray.ang.ui.main.ConnectionStatus
 import com.v2ray.ang.ui.main.MainStatus
 import com.v2ray.ang.ui.main.connectionDurationFlow
 import com.v2ray.ang.ui.main.resolveConnectionIndicatorState
 import com.v2ray.ang.ui.main.resolveDisplayedPingMillis
+import com.v2ray.ang.ui.main.shouldAutoRefreshSubscriptionsOnOpen
+import com.v2ray.ang.ui.main.shouldShowFirstLaunchLanguagePicker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -27,13 +41,19 @@ import java.util.concurrent.atomic.AtomicLong
 class ConnectionIndicatorFlowTest {
 
     @Test
-    fun resolveDisplayedPingMillis_refreshesOnConnectAndPrioritizesLiveResult() {
-        // Disconnected preserves stored server ping
-        assertEquals(
-            84L,
+    fun resolveDisplayedPingMillis_hidesWhenDisconnectedAndPrioritizesLiveResultWhenConnected() {
+        // Disconnected never surfaces a ping value in the Ping cell
+        assertNull(
             resolveDisplayedPingMillis(
                 isRunning = false,
                 status = MainStatus.Disconnected,
+                serverPingMillis = 84L
+            )
+        )
+        assertNull(
+            resolveDisplayedPingMillis(
+                isRunning = false,
+                status = MainStatus.ConnectionTest(ConnectionTestResult(delayMillis = 132L)),
                 serverPingMillis = 84L
             )
         )
@@ -251,6 +271,281 @@ class ConnectionIndicatorFlowTest {
                 proxySharingEnabled = true,
                 showStartToast = true
             )
+        )
+    }
+
+    @Test
+    fun resolveConnectionIndicatorState_keepsConnectingDuringInitialVerificationAndConnectedOnManualRetest() {
+        // Right after core starts while initial connect-time verification probe is running:
+        // status stays CONNECTING and timer stays hidden (0L).
+        assertEquals(
+            ConnectionIndicatorState(
+                status = ConnectionStatus.CONNECTING,
+                isTesting = true,
+                durationSeconds = 0L
+            ),
+            resolveConnectionIndicatorState(
+                isRunning = true,
+                isConnecting = false,
+                isTesting = true,
+                durationSeconds = 2L,
+                isVerifyingConnection = true
+            )
+        )
+
+        // Manual re-test after already connected: stays CONNECTED with live duration ticking.
+        assertEquals(
+            ConnectionIndicatorState(
+                status = ConnectionStatus.CONNECTED,
+                isTesting = true,
+                durationSeconds = 48L,
+            ),
+            resolveConnectionIndicatorState(
+                isRunning = true,
+                isConnecting = false,
+                isTesting = true,
+                durationSeconds = 48L,
+                isVerifyingConnection = false
+            )
+        )
+
+        // Bulk server test while disconnected: stays DISCONNECTED (never switches capsule to Testing).
+        assertEquals(
+            ConnectionIndicatorState(
+                status = ConnectionStatus.DISCONNECTED,
+                isTesting = true,
+                durationSeconds = 0L
+            ),
+            resolveConnectionIndicatorState(
+                isRunning = false,
+                isConnecting = false,
+                isTesting = true,
+                durationSeconds = 0L,
+                isVerifyingConnection = false
+            )
+        )
+    }
+
+    @Test
+    fun resolvePingSegmentContent_hidesPingWhenDisconnectedAndRendersSpinnerWhileTesting() {
+        // Single-server test (connect verification or manual ping): spinner only, no "Testing..." text
+        assertEquals(
+            PingSegmentContent.SpinnerOnly,
+            resolvePingSegmentContent(isRunning = true, isTesting = true, testProgressText = null, pingMillis = 120L)
+        )
+        assertEquals(
+            PingSegmentContent.SpinnerOnly,
+            resolvePingSegmentContent(isRunning = false, isTesting = true, testProgressText = "   ", pingMillis = null)
+        )
+
+        // Bulk server scan: preserves localized progress counter even while disconnected
+        assertEquals(
+            PingSegmentContent.BulkProgress("۳ / ۱۲"),
+            resolvePingSegmentContent(isRunning = false, isTesting = true, testProgressText = "۳ / ۱۲", pingMillis = null)
+        )
+
+        // Disconnected idle always shows placeholder (never stale ping or timeout)
+        assertEquals(
+            PingSegmentContent.Placeholder,
+            resolvePingSegmentContent(isRunning = false, isTesting = false, testProgressText = null, pingMillis = 124L)
+        )
+        assertEquals(
+            PingSegmentContent.Placeholder,
+            resolvePingSegmentContent(isRunning = false, isTesting = false, testProgressText = null, pingMillis = -1L)
+        )
+
+        // Connected idle states: measured latency, timeout, placeholder
+        assertEquals(
+            PingSegmentContent.Latency(124L),
+            resolvePingSegmentContent(isRunning = true, isTesting = false, testProgressText = null, pingMillis = 124L)
+        )
+        assertEquals(
+            PingSegmentContent.Unavailable,
+            resolvePingSegmentContent(isRunning = true, isTesting = false, testProgressText = null, pingMillis = -1L)
+        )
+        assertEquals(
+            PingSegmentContent.Placeholder,
+            resolvePingSegmentContent(isRunning = true, isTesting = false, testProgressText = null, pingMillis = 0L)
+        )
+        assertEquals(
+            PingSegmentContent.Placeholder,
+            resolvePingSegmentContent(isRunning = true, isTesting = false, testProgressText = null, pingMillis = null)
+        )
+    }
+
+    @Test
+    fun resolveTestConnectionButtonLabelRes_switchesToCancelTestWhileRunning() {
+        assertEquals(R.string.kumo_test_connection, resolveTestConnectionButtonLabelRes(isTesting = false))
+        assertEquals(R.string.kumo_cancel_test, resolveTestConnectionButtonLabelRes(isTesting = true))
+    }
+
+    @Test
+    fun resolveServerRowTrailingState_showsSpinnerWhileTestingAndLatencyAfterward() {
+        assertEquals(
+            ServerRowTrailingState.TESTING,
+            resolveServerRowTrailingState(isServerTesting = true, pingMillis = 0L)
+        )
+        // Active test spinner overrides previous cached latency until fresh result arrives
+        assertEquals(
+            ServerRowTrailingState.TESTING,
+            resolveServerRowTrailingState(isServerTesting = true, pingMillis = 92L)
+        )
+        assertEquals(
+            ServerRowTrailingState.LATENCY,
+            resolveServerRowTrailingState(isServerTesting = false, pingMillis = 92L)
+        )
+        assertEquals(
+            ServerRowTrailingState.LATENCY,
+            resolveServerRowTrailingState(isServerTesting = false, pingMillis = -1L)
+        )
+        assertEquals(
+            ServerRowTrailingState.NONE,
+            resolveServerRowTrailingState(isServerTesting = false, pingMillis = 0L)
+        )
+    }
+
+    @Test
+    fun shouldAutoRefreshSubscriptionsOnOpen_enforcesActiveSubscriptionsSyncAndDebounce() {
+        // First open with active subscriptions refreshes immediately
+        assertTrue(
+            shouldAutoRefreshSubscriptionsOnOpen(
+                hasActiveSubscriptions = true,
+                isSyncing = false,
+                lastAttemptElapsedMs = null,
+                nowElapsedMs = 1_000L
+            )
+        )
+        // Rapid duplicate within debounce window is suppressed
+        assertFalse(
+            shouldAutoRefreshSubscriptionsOnOpen(
+                hasActiveSubscriptions = true,
+                isSyncing = false,
+                lastAttemptElapsedMs = 10_000L,
+                nowElapsedMs = 12_500L,
+                minGapMs = 3_000L
+            )
+        )
+        // Re-open after debounce window refreshes again
+        assertTrue(
+            shouldAutoRefreshSubscriptionsOnOpen(
+                hasActiveSubscriptions = true,
+                isSyncing = false,
+                lastAttemptElapsedMs = 10_000L,
+                nowElapsedMs = 13_000L,
+                minGapMs = 3_000L
+            )
+        )
+        // No subscriptions or already syncing does not trigger
+        assertFalse(
+            shouldAutoRefreshSubscriptionsOnOpen(
+                hasActiveSubscriptions = false,
+                isSyncing = false,
+                lastAttemptElapsedMs = null,
+                nowElapsedMs = 20_000L
+            )
+        )
+        assertFalse(
+            shouldAutoRefreshSubscriptionsOnOpen(
+                hasActiveSubscriptions = true,
+                isSyncing = true,
+                lastAttemptElapsedMs = null,
+                nowElapsedMs = 20_000L
+            )
+        )
+    }
+
+    @Test
+    fun subscriptionAutoUpdateScheduling_defaultsToTwelveHoursAndComputesInitialDelay() {
+        assertEquals(720L, AppConfig.SUBSCRIPTION_DEFAULT_INTERVAL_MINUTES)
+        assertEquals(720L, resolveEffectiveAutoUpdateIntervalMinutes(configuredMinutes = 0L))
+        assertEquals(720L, resolveEffectiveAutoUpdateIntervalMinutes(configuredMinutes = -5L))
+        // Legacy 24-hour default migrates to 12 hours
+        assertEquals(720L, resolveEffectiveAutoUpdateIntervalMinutes(configuredMinutes = 1440L))
+        // Shorter custom interval is preserved down to WorkManager's 15-minute minimum
+        assertEquals(180L, resolveEffectiveAutoUpdateIntervalMinutes(configuredMinutes = 180L))
+        assertEquals(15L, resolveEffectiveAutoUpdateIntervalMinutes(configuredMinutes = 5L))
+
+        val intervalMs = 720L * 60_000L
+        val baseNow = 1_700_000_000_000L
+        // Never updated + KEEP runs immediately
+        assertEquals(
+            0L,
+            computeInitialDelayMillis(
+                lastUpdatedMillis = 0L,
+                intervalMinutes = 720L,
+                nowMillis = baseNow,
+                isReplacePolicy = false
+            )
+        )
+        // Updated 2 hours ago -> 10 hours remaining
+        assertEquals(
+            intervalMs - 2L * 3_600_000L,
+            computeInitialDelayMillis(
+                lastUpdatedMillis = baseNow - 2L * 3_600_000L,
+                intervalMinutes = 720L,
+                nowMillis = baseNow,
+                isReplacePolicy = true
+            )
+        )
+        // Just updated -> full 12 hours remaining
+        assertEquals(
+            intervalMs,
+            computeInitialDelayMillis(
+                lastUpdatedMillis = baseNow,
+                intervalMinutes = 720L,
+                nowMillis = baseNow,
+                isReplacePolicy = true
+            )
+        )
+        // Overdue + REPLACE clamps to 5s safety floor
+        assertEquals(
+            5_000L,
+            computeInitialDelayMillis(
+                lastUpdatedMillis = baseNow - intervalMs - 60_000L,
+                intervalMinutes = 720L,
+                nowMillis = baseNow,
+                isReplacePolicy = true
+            )
+        )
+    }
+
+    @Test
+    fun resolveActiveLanguageSubtitleRes_reflectsActiveLocaleWithoutSystemDefault() {
+        assertEquals(
+            R.string.kumo_language_english_full,
+            resolveActiveLanguageSubtitleRes(isPersian = false)
+        )
+        assertEquals(
+            R.string.kumo_language_persian_full,
+            resolveActiveLanguageSubtitleRes(isPersian = true)
+        )
+    }
+
+    @Test
+    fun firstLaunchLanguageOnboarding_showsOnlyOnFirstEntryAndMatchesSelectedLanguage() {
+        // Fresh install (null, empty, or auto) shows onboarding
+        assertTrue(shouldShowFirstLaunchLanguagePicker(onboardingCompleted = false, savedLanguageCode = null))
+        assertTrue(shouldShowFirstLaunchLanguagePicker(onboardingCompleted = false, savedLanguageCode = ""))
+        assertTrue(shouldShowFirstLaunchLanguagePicker(onboardingCompleted = false, savedLanguageCode = Language.AUTO.code))
+
+        // Completed onboarding or previously chosen explicit language does not show onboarding
+        assertFalse(shouldShowFirstLaunchLanguagePicker(onboardingCompleted = true, savedLanguageCode = null))
+        assertFalse(shouldShowFirstLaunchLanguagePicker(onboardingCompleted = true, savedLanguageCode = Language.AUTO.code))
+        assertFalse(shouldShowFirstLaunchLanguagePicker(onboardingCompleted = false, savedLanguageCode = Language.ENGLISH.code))
+        assertFalse(shouldShowFirstLaunchLanguagePicker(onboardingCompleted = false, savedLanguageCode = Language.PERSIAN.code))
+
+        // Initial selection matches device locale
+        assertEquals(Language.ENGLISH.code, resolveInitialOnboardingLanguageCode(isDevicePersian = false))
+        assertEquals(Language.PERSIAN.code, resolveInitialOnboardingLanguageCode(isDevicePersian = true))
+
+        // Primary CTA label dynamically matches currently highlighted option
+        assertEquals(
+            R.string.kumo_lang_onboarding_continue_en,
+            resolveLanguageOnboardingContinueLabelRes(Language.ENGLISH.code)
+        )
+        assertEquals(
+            R.string.kumo_lang_onboarding_continue_fa,
+            resolveLanguageOnboardingContinueLabelRes(Language.PERSIAN.code)
         )
     }
 }

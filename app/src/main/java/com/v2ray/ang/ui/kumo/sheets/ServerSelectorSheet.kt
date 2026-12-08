@@ -61,12 +61,28 @@ import com.v2ray.ang.ui.kumo.theme.KumoSpacing
 import com.v2ray.ang.ui.kumo.theme.LocalReducedMotion
 import com.v2ray.ang.ui.kumo.theme.tabular
 
+internal enum class ServerRowTrailingState {
+    TESTING,
+    LATENCY,
+    NONE
+}
+
+internal fun resolveServerRowTrailingState(
+    isServerTesting: Boolean,
+    pingMillis: Long
+): ServerRowTrailingState = when {
+    isServerTesting -> ServerRowTrailingState.TESTING
+    pingMillis != 0L -> ServerRowTrailingState.LATENCY
+    else -> ServerRowTrailingState.NONE
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ServerSelectorSheet(
     servers: List<ServersCache>,
     selectedGuid: String,
     isTesting: Boolean = false,
+    testingServerGuids: Set<String> = emptySet(),
     isSmartConnecting: Boolean = false,
     testProgressText: String? = null,
     onSelectServer: (String) -> Unit,
@@ -96,6 +112,7 @@ fun ServerSelectorSheet(
             servers = servers,
             selectedGuid = selectedGuid,
             isTesting = isTesting,
+            testingServerGuids = testingServerGuids,
             isSmartConnecting = isSmartConnecting,
             testProgressText = testProgressText,
             onSelectServer = { guid ->
@@ -129,6 +146,7 @@ fun ServerSelectorContent(
     servers: List<ServersCache>,
     selectedGuid: String,
     isTesting: Boolean,
+    testingServerGuids: Set<String> = emptySet(),
     isSmartConnecting: Boolean = false,
     testProgressText: String?,
     onSelectServer: (String) -> Unit,
@@ -392,11 +410,14 @@ fun ServerSelectorContent(
             ) {
                 itemsIndexed(servers, key = { _, server -> server.guid }) { index, server ->
                     val isSelected = server.guid == selectedGuid
+                    val isServerTesting = server.guid in testingServerGuids
                     ServerItemRow(
                         guid = server.guid,
                         name = server.profile.remarks,
                         pingMillis = server.testDelayMillis,
                         isSelected = isSelected,
+                        isTesting = isServerTesting,
+                        reducedMotion = reducedMotion,
                         onSelect = { onSelectServer(server.guid) }
                     )
                     if (index < servers.lastIndex) {
@@ -418,9 +439,19 @@ private fun ServerItemRow(
     name: String,
     pingMillis: Long,
     isSelected: Boolean,
+    isTesting: Boolean,
+    reducedMotion: Boolean,
     onSelect: () -> Unit
 ) {
     val selectedStateText = if (isSelected) stringResource(R.string.kumo_state_selected) else ""
+    val testingStateText = if (isTesting) stringResource(R.string.kumo_status_testing) else ""
+    val combinedStateDescription = listOf(selectedStateText, testingStateText)
+        .filter { it.isNotEmpty() }
+        .joinToString(separator = ", ")
+    val trailingState = resolveServerRowTrailingState(
+        isServerTesting = isTesting,
+        pingMillis = pingMillis
+    )
 
     Row(
         modifier = Modifier
@@ -430,8 +461,8 @@ private fun ServerItemRow(
             .background(if (isSelected) KumoColor.SelectedSurface else Color.Transparent)
             .semantics(mergeDescendants = true) {
                 selected = isSelected
-                if (selectedStateText.isNotEmpty()) {
-                    stateDescription = selectedStateText
+                if (combinedStateDescription.isNotEmpty()) {
+                    stateDescription = combinedStateDescription
                 }
             }
             .appleClickable(
@@ -446,6 +477,7 @@ private fun ServerItemRow(
     ) {
         val indicatorColor = when {
             isSelected -> KumoColor.AkatsukiRedVibrant
+            isTesting -> KumoColor.StatusTesting
             pingMillis > 0 && pingMillis < 180 -> KumoColor.PingGood
             pingMillis in 180..449 -> KumoColor.PingMedium
             pingMillis >= 450 || pingMillis < 0 -> KumoColor.PingBad
@@ -474,9 +506,35 @@ private fun ServerItemRow(
             modifier = Modifier.weight(1f)
         )
 
-        if (pingMillis != 0L) {
-            Spacer(modifier = Modifier.width(KumoSpacing.sm))
-            PingLatencyBadge(pingMillis = pingMillis)
+        when (trailingState) {
+            ServerRowTrailingState.TESTING -> {
+                Spacer(modifier = Modifier.width(KumoSpacing.sm))
+                if (!reducedMotion) {
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .testTag("kumo_server_testing_spinner_$guid"),
+                        strokeWidth = 1.75.dp,
+                        color = KumoColor.StatusTesting,
+                        trackColor = KumoColor.WhiteHairlineSubtle
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .testTag("kumo_server_testing_spinner_$guid")
+                            .clip(CircleShape)
+                            .background(KumoColor.StatusTesting)
+                    )
+                }
+            }
+
+            ServerRowTrailingState.LATENCY -> {
+                Spacer(modifier = Modifier.width(KumoSpacing.sm))
+                PingLatencyBadge(pingMillis = pingMillis)
+            }
+
+            ServerRowTrailingState.NONE -> Unit
         }
 
         if (isSelected) {

@@ -53,7 +53,6 @@ fun AkatsukiCloudButton(
 ) {
     val isRunning = connectionState.status == ConnectionStatus.CONNECTED
     val isConnecting = connectionState.status == ConnectionStatus.CONNECTING
-    val isTesting = connectionState.isTesting
 
     val reducedMotion = LocalReducedMotion.current
     val floatSpec = if (reducedMotion) snap<Float>() else tween<Float>(
@@ -102,11 +101,10 @@ fun AkatsukiCloudButton(
         }
     }
 
-    val stateLabel = when {
-        isTesting -> stringResource(R.string.kumo_status_testing)
-        isRunning -> stringResource(R.string.kumo_connected)
-        isConnecting -> stringResource(R.string.kumo_connecting)
-        else -> stringResource(R.string.kumo_disconnected)
+    val stateLabel = when (connectionState.status) {
+        ConnectionStatus.CONNECTED -> stringResource(R.string.kumo_connected)
+        ConnectionStatus.CONNECTING -> stringResource(R.string.kumo_connecting)
+        ConnectionStatus.DISCONNECTED -> stringResource(R.string.kumo_disconnected)
     }
     val actionHint = if (isRunning) {
         stringResource(R.string.kumo_tap_to_disconnect)

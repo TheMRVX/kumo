@@ -240,11 +240,25 @@ class MainRepository(
         }
     }
 
-    override fun syncSubscriptions() {
-        SubscriptionUpdater.sync(app)
+    override fun syncSubscriptions(forceReschedule: Boolean) {
+        SubscriptionUpdater.sync(app, forceReschedule = forceReschedule)
     }
 
     override fun initAssets() {
         SettingsManager.initAssets(app, app.assets)
+    }
+
+    override fun isLanguageOnboardingCompleted(): Boolean =
+        MmkvManager.decodeSettingsBool(AppConfig.PREF_LANGUAGE_ONBOARDING_COMPLETED, false)
+
+    override fun setLanguageOnboardingCompleted(completed: Boolean) {
+        MmkvManager.encodeSettings(AppConfig.PREF_LANGUAGE_ONBOARDING_COMPLETED, completed)
+    }
+
+    override fun getSavedLanguageCode(): String? =
+        MmkvManager.decodeSettingsString(AppConfig.PREF_LANGUAGE)
+
+    override fun setApplicationLanguage(languageCode: String) {
+        AppLocaleManager.setApplicationLanguage(languageCode)
     }
 }

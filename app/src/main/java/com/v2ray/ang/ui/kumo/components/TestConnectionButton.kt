@@ -14,17 +14,15 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,9 +48,12 @@ import com.v2ray.ang.ui.kumo.theme.KumoRadius
 import com.v2ray.ang.ui.kumo.theme.KumoSpacing
 import com.v2ray.ang.ui.kumo.theme.LocalReducedMotion
 
+internal fun resolveTestConnectionButtonLabelRes(isTesting: Boolean): Int =
+    if (isTesting) R.string.kumo_cancel_test else R.string.kumo_test_connection
+
 /**
  * Interactive KUMO pill button that appears once a VPN connection is established,
- * allowing the user to trigger (or cancel) a live connection latency test.
+ * allowing the user to trigger or cancel a live connection latency test.
  */
 @Composable
 fun TestConnectionButton(
@@ -98,7 +99,7 @@ fun TestConnectionButton(
         )
         val borderColor by animateColorAsState(
             targetValue = if (isTesting) {
-                KumoColor.StatusTesting.copy(alpha = 0.65f)
+                KumoColor.AkatsukiRedVibrant.copy(alpha = 0.55f)
             } else {
                 KumoColor.AkatsukiBorderActive
             },
@@ -106,11 +107,7 @@ fun TestConnectionButton(
             label = "kumoTestConnBorder"
         )
 
-        val buttonLabel = if (isTesting) {
-            stringResource(R.string.kumo_status_testing)
-        } else {
-            stringResource(R.string.kumo_test_connection)
-        }
+        val buttonLabel = stringResource(resolveTestConnectionButtonLabelRes(isTesting))
         val clickLabel = if (isTesting) {
             stringResource(R.string.kumo_acc_cancel_connection_test)
         } else {
@@ -140,30 +137,12 @@ fun TestConnectionButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            if (isTesting) {
-                if (!reducedMotion) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        strokeWidth = 1.75.dp,
-                        color = KumoColor.StatusTesting,
-                        trackColor = KumoColor.WhiteHairlineSubtle
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(KumoColor.StatusTesting)
-                    )
-                }
-            } else {
-                Icon(
-                    imageVector = Icons.Default.Speed,
-                    contentDescription = null,
-                    tint = KumoColor.AkatsukiRedVibrant,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+            Icon(
+                imageVector = if (isTesting) Icons.Default.Close else Icons.Default.Speed,
+                contentDescription = null,
+                tint = KumoColor.AkatsukiRedVibrant,
+                modifier = Modifier.size(16.dp)
+            )
 
             Spacer(modifier = Modifier.width(KumoSpacing.sm))
 

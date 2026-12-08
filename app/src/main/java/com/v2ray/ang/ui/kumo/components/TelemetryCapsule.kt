@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
@@ -45,6 +46,28 @@ import com.v2ray.ang.ui.kumo.theme.KumoSpacing
 import com.v2ray.ang.ui.kumo.theme.KumoTextStyles
 import com.v2ray.ang.ui.kumo.theme.LocalReducedMotion
 
+internal sealed interface PingSegmentContent {
+    data object SpinnerOnly : PingSegmentContent
+    data class BulkProgress(val progressText: String) : PingSegmentContent
+    data class Latency(val millis: Long) : PingSegmentContent
+    data object Unavailable : PingSegmentContent
+    data object Placeholder : PingSegmentContent
+}
+
+internal fun resolvePingSegmentContent(
+    isRunning: Boolean,
+    isTesting: Boolean,
+    testProgressText: String?,
+    pingMillis: Long?
+): PingSegmentContent = when {
+    isTesting && !testProgressText.isNullOrBlank() -> PingSegmentContent.BulkProgress(testProgressText)
+    isTesting -> PingSegmentContent.SpinnerOnly
+    !isRunning -> PingSegmentContent.Placeholder
+    pingMillis != null && pingMillis > 0L -> PingSegmentContent.Latency(pingMillis)
+    pingMillis != null && pingMillis < 0L -> PingSegmentContent.Unavailable
+    else -> PingSegmentContent.Placeholder
+}
+
 @Composable
 fun TelemetryCapsule(
     pingMillis: Long?,
@@ -55,22 +78,32 @@ fun TelemetryCapsule(
     modifier: Modifier = Modifier
 ) {
     val reducedMotion = LocalReducedMotion.current
-    val pingColor = when {
-        isTesting -> KumoColor.StatusTesting
-        pingMillis == null || pingMillis == 0L -> KumoColor.TextTertiary
-        pingMillis < 0L -> KumoColor.PingBad
-        pingMillis < 180L -> KumoColor.PingGood
-        pingMillis < 450L -> KumoColor.PingMedium
-        else -> KumoColor.PingBad
+    val pingSegmentContent = resolvePingSegmentContent(
+        isRunning = isRunning,
+        isTesting = isTesting,
+        testProgressText = testProgressText,
+        pingMillis = pingMillis
+    )
+    val pingColor = when (pingSegmentContent) {
+        PingSegmentContent.SpinnerOnly,
+        is PingSegmentContent.BulkProgress -> KumoColor.StatusTesting
+        PingSegmentContent.Placeholder -> KumoColor.TextTertiary
+        PingSegmentContent.Unavailable -> KumoColor.PingBad
+        is PingSegmentContent.Latency -> when {
+            pingSegmentContent.millis < 180L -> KumoColor.PingGood
+            pingSegmentContent.millis < 450L -> KumoColor.PingMedium
+            else -> KumoColor.PingBad
+        }
     }
 
-    val pingDisplay = when {
-        isTesting && !testProgressText.isNullOrBlank() -> testProgressText
-        isTesting -> stringResource(R.string.kumo_status_testing)
-        pingMillis != null && pingMillis > 0L -> stringResource(R.string.kumo_ping_ms, pingMillis)
-        pingMillis != null && pingMillis < 0L -> stringResource(R.string.kumo_ping_unavailable)
-        else -> stringResource(R.string.kumo_ping_placeholder)
+    val pingDisplay: String? = when (pingSegmentContent) {
+        PingSegmentContent.SpinnerOnly -> null
+        is PingSegmentContent.BulkProgress -> pingSegmentContent.progressText
+        is PingSegmentContent.Latency -> stringResource(R.string.kumo_ping_ms, pingSegmentContent.millis)
+        PingSegmentContent.Unavailable -> stringResource(R.string.kumo_ping_unavailable)
+        PingSegmentContent.Placeholder -> stringResource(R.string.kumo_ping_placeholder)
     }
+    val testingStateDesc = stringResource(R.string.kumo_status_testing)
 
     val connectionStatus = if (isRunning) {
         stringResource(R.string.kumo_status_active)
@@ -100,7 +133,11 @@ fun TelemetryCapsule(
                 .heightIn(min = KumoLayout.MinTouchTarget)
                 .testTag("kumo_ping_button")
                 .clip(KumoRadius.controlShape)
-                .semantics(mergeDescendants = true) {}
+                .semantics(mergeDescendants = true) {
+                    if (pingSegmentContent is PingSegmentContent.SpinnerOnly) {
+                        stateDescription = testingStateDesc
+                    }
+                }
                 .appleClickable(
                     shape = KumoRadius.controlShape,
                     role = Role.Button,
@@ -116,7 +153,7 @@ fun TelemetryCapsule(
                     isTesting = isTesting,
                     display = pingDisplay,
                     dotColor = pingColor,
-                    isError = pingMillis != null && pingMillis < 0L && !isTesting
+                    isError = pingSegmentContent is PingSegmentContent.Unavailable
                 ),
                 transitionSpec = {
                     val duration = if (reducedMotion) 0 else KumoMotion.FastMs
@@ -126,13 +163,16 @@ fun TelemetryCapsule(
                 label = "kumoPingRefresh"
             ) { state ->
                 Row(
+                    modifier = Modifier.heightIn(min = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
                     if (state.isTesting && !reducedMotion) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(10.dp),
-                            strokeWidth = 1.5.dp,
+                            modifier = Modifier
+                                .size(if (state.display == null) 13.dp else 10.dp)
+                                .testTag("kumo_ping_spinner"),
+                            strokeWidth = if (state.display == null) 1.75.dp else 1.5.dp,
                             color = KumoColor.StatusTesting,
                             trackColor = KumoColor.WhiteHairlineSubtle
                         )
@@ -144,14 +184,16 @@ fun TelemetryCapsule(
                                 .background(state.dotColor)
                         )
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = state.display,
-                        style = KumoTextStyles.telemetryValue,
-                        color = if (state.isError) KumoColor.PingBad else KumoColor.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (state.display != null) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = state.display,
+                            style = KumoTextStyles.telemetryValue,
+                            color = if (state.isError) KumoColor.PingBad else KumoColor.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(2.dp))
@@ -245,7 +287,7 @@ private fun TelemetryDivider() {
 
 private data class PingDisplayState(
     val isTesting: Boolean,
-    val display: String,
+    val display: String?,
     val dotColor: androidx.compose.ui.graphics.Color,
     val isError: Boolean
 )

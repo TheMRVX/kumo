@@ -91,7 +91,7 @@ fun ConnectionStatusIndicator(
     val isConnected = state.status == ConnectionStatus.CONNECTED
     val isConnecting = state.status == ConnectionStatus.CONNECTING
     val showTimer = shouldShowConnectionTimer(state.status)
-    val showSpinner = (isConnecting || state.isTesting) && !reducedMotion
+    val showSpinner = isConnecting && !reducedMotion
 
     val containerColor by animateColorAsState(
         targetValue = when {
@@ -106,7 +106,6 @@ fun ConnectionStatusIndicator(
         targetValue = when {
             isConnected -> KumoColor.AkatsukiBorderActive
             isConnecting -> KumoColor.AkatsukiRedVibrant.copy(alpha = 0.55f)
-            state.isTesting -> KumoColor.StatusTesting.copy(alpha = 0.55f)
             else -> KumoColor.WhiteHairline
         },
         animationSpec = colorSpec,
@@ -114,7 +113,6 @@ fun ConnectionStatusIndicator(
     )
     val dotColor by animateColorAsState(
         targetValue = when {
-            state.isTesting -> KumoColor.StatusTesting
             isConnected -> KumoColor.StatusConnected
             isConnecting -> KumoColor.AkatsukiRedVibrant
             else -> KumoColor.TextTertiary
@@ -123,11 +121,10 @@ fun ConnectionStatusIndicator(
         label = "kumoIndicatorDot"
     )
 
-    val statusText = when {
-        state.isTesting -> stringResource(R.string.kumo_status_testing)
-        isConnected -> stringResource(R.string.kumo_connected)
-        isConnecting -> stringResource(R.string.kumo_connecting)
-        else -> stringResource(R.string.kumo_disconnected)
+    val statusText = when (state.status) {
+        ConnectionStatus.CONNECTED -> stringResource(R.string.kumo_connected)
+        ConnectionStatus.CONNECTING -> stringResource(R.string.kumo_connecting)
+        ConnectionStatus.DISCONNECTED -> stringResource(R.string.kumo_disconnected)
     }
 
     // Retain the last active timestamp briefly during the collapse transition so the timer

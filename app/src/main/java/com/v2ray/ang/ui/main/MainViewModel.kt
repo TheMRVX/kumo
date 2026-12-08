@@ -16,6 +16,7 @@ import com.v2ray.ang.dto.TestServiceMessage
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.ServersCache
 import com.v2ray.ang.dto.entities.SubscriptionCache
+import com.v2ray.ang.enums.Language
 import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.isComplexType
 import com.v2ray.ang.extension.matchesPattern
@@ -94,9 +95,11 @@ internal fun resolveConnectionIndicatorState(
     isRunning: Boolean,
     isConnecting: Boolean,
     isTesting: Boolean,
-    durationSeconds: Long
+    durationSeconds: Long,
+    isVerifyingConnection: Boolean = false
 ): ConnectionIndicatorState {
     val status = when {
+        isRunning && isVerifyingConnection -> ConnectionStatus.CONNECTING
         isRunning -> ConnectionStatus.CONNECTED
         isConnecting -> ConnectionStatus.CONNECTING
         else -> ConnectionStatus.DISCONNECTED
@@ -104,7 +107,7 @@ internal fun resolveConnectionIndicatorState(
     return ConnectionIndicatorState(
         status = status,
         isTesting = isTesting,
-        durationSeconds = if (isRunning) durationSeconds.coerceAtLeast(0L) else 0L
+        durationSeconds = if (status == ConnectionStatus.CONNECTED) durationSeconds.coerceAtLeast(0L) else 0L
     )
 }
 
@@ -113,12 +116,34 @@ internal fun resolveDisplayedPingMillis(
     status: MainStatus,
     serverPingMillis: Long?
 ): Long? {
-    if (!isRunning) return serverPingMillis
+    if (!isRunning) return null
     return when (status) {
         is MainStatus.ConnectionTest -> status.result.delayMillis
         MainStatus.Testing -> null
         else -> serverPingMillis
     }
+}
+
+internal fun shouldAutoRefreshSubscriptionsOnOpen(
+    hasActiveSubscriptions: Boolean,
+    isSyncing: Boolean,
+    lastAttemptElapsedMs: Long?,
+    nowElapsedMs: Long,
+    minGapMs: Long = AUTO_REFRESH_ON_OPEN_MIN_GAP_MS
+): Boolean {
+    if (!hasActiveSubscriptions || isSyncing) return false
+    if (lastAttemptElapsedMs == null) return true
+    return (nowElapsedMs - lastAttemptElapsedMs) >= minGapMs
+}
+
+internal const val AUTO_REFRESH_ON_OPEN_MIN_GAP_MS = 3_000L
+
+internal fun shouldShowFirstLaunchLanguagePicker(
+    onboardingCompleted: Boolean,
+    savedLanguageCode: String?
+): Boolean {
+    if (onboardingCompleted) return false
+    return savedLanguageCode.isNullOrBlank() || savedLanguageCode == Language.AUTO.code
 }
 
 /**
@@ -181,13 +206,19 @@ class MainViewModel(
             selectedGroupId = dataSource.getSelectedSubscriptionId(),
             selectedGuid = dataSource.getSelectServer(),
             confirmRemove = dataSource.getConfirmRemove(),
-            doubleColumnDisplay = dataSource.getDoubleColumnDisplay()
+            doubleColumnDisplay = dataSource.getDoubleColumnDisplay(),
+            requiresLanguageSelection = shouldShowFirstLaunchLanguagePicker(
+                onboardingCompleted = dataSource.isLanguageOnboardingCompleted(),
+                savedLanguageCode = dataSource.getSavedLanguageCode()
+            )
         )
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     // ---------- Connection status & duration flows ----------
     private val _isConnecting = MutableStateFlow(false)
+    private val _isVerifyingConnection = MutableStateFlow(false)
+    private var verifyingConnectionRequestId: String? = null
     private val _connectedSinceElapsedMs = MutableStateFlow<Long?>(null)
     private var connectingTimeoutJob: Job? = null
 
@@ -204,13 +235,15 @@ class MainViewModel(
     val connectionIndicatorState: StateFlow<ConnectionIndicatorState> = combine(
         uiState,
         _isConnecting,
+        _isVerifyingConnection,
         connectionDurationSeconds
-    ) { state, connecting, durationSeconds ->
+    ) { state, connecting, verifyingConnection, durationSeconds ->
         resolveConnectionIndicatorState(
             isRunning = state.isRunning,
             isConnecting = connecting,
             isTesting = state.isTesting,
-            durationSeconds = durationSeconds
+            durationSeconds = durationSeconds,
+            isVerifyingConnection = verifyingConnection
         )
     }.stateIn(
         scope = viewModelScope,
@@ -226,6 +259,8 @@ class MainViewModel(
     // ---------- Groups & cache ----------
     private val cacheMutex = Mutex()
     private val subscriptionSyncMutex = Mutex()
+    @Volatile
+    private var lastAutoRefreshAttemptElapsedMs: Long? = null
     private val groupDataCache = mutableMapOf<String, List<ServersCache>>()
     private val groupUiFlows = ConcurrentHashMap<String, MutableStateFlow<ServerGroupUiState>>()
     private val groupServerFlows = ConcurrentHashMap<String, StateFlow<List<ServersCache>>>()
@@ -280,7 +315,7 @@ class MainViewModel(
             MainServiceEvent.StateStartSuccess -> {
                 toastSuccess(R.string.toast_services_success)
                 updateRunningState(running = true, resetDurationTimer = true)
-                testCurrentServerRealPing()
+                testCurrentServerRealPing(isInitialConnectVerification = true)
             }
 
             is MainServiceEvent.StateStartFailure -> {
@@ -295,7 +330,19 @@ class MainViewModel(
             MainServiceEvent.StateStopSuccess -> updateRunningState(running = false)
             is MainServiceEvent.MeasureDelayResult -> {
                 if (!uiState.value.isRunning || !testRequests.completeCurrent(event.requestId)) return
-                _uiState.update { it.copy(isTesting = testRequests.isTesting, status = MainStatus.ConnectionTest(event.result)) }
+                clearConnectionVerificationIfMatches(event.requestId)
+                _uiState.update { state ->
+                    val updatedTestingGuids = if (testRequests.isTesting) {
+                        state.selectedGuid?.let { state.testingServerGuids - it } ?: state.testingServerGuids
+                    } else {
+                        emptySet()
+                    }
+                    state.copy(
+                        isTesting = testRequests.isTesting,
+                        status = MainStatus.ConnectionTest(event.result),
+                        testingServerGuids = updatedTestingGuids
+                    )
+                }
                 applyActiveConnectionPingResult(event.result.delayMillis)
             }
 
@@ -325,7 +372,10 @@ class MainViewModel(
             }
 
             is MainServiceEvent.MeasureDelayCancelled -> {
-                if (testRequests.completeCurrent(event.requestId)) resetTestStatus()
+                if (testRequests.completeCurrent(event.requestId)) {
+                    clearConnectionVerificationIfMatches(event.requestId)
+                    resetTestStatus()
+                }
             }
 
             is MainServiceEvent.MeasureConfigCancelled -> {
@@ -372,6 +422,10 @@ class MainViewModel(
                 servers = applyTestDelayResults(current.servers, updates),
                 rows = applyTestDelayResultsToRows(current.rows, updates),
             )
+        }
+        _uiState.update { current ->
+            if (current.testingServerGuids.isEmpty()) current
+            else current.copy(testingServerGuids = current.testingServerGuids - updates.keys)
         }
     }
 
@@ -448,6 +502,7 @@ class MainViewModel(
             MainAction.RemoveInvalidServers -> removeInvalidServerAsync()
             MainAction.SortByTestResults -> sortByTestResultsAsync()
             MainAction.UpdateSubscriptions -> importConfigViaSub()
+            MainAction.RefreshSubscriptionsOnAppOpen -> refreshSubscriptionsOnAppOpen()
             MainAction.ExportAll -> exportAllAsync()
             is MainAction.SelectGroup -> subscriptionIdChanged(action.groupId)
             is MainAction.SelectServer -> updateSelectedGuid(action.guid)
@@ -456,6 +511,8 @@ class MainViewModel(
             is MainAction.ImportBatchConfig -> importBatchConfig(action.configText)
             is MainAction.RefreshSubscription -> refreshSubscription(action.subscriptionId)
             is MainAction.RemoveSubscription -> removeSubscription(action.subscriptionId)
+            is MainAction.CompleteLanguageOnboarding -> applyLanguageSelection(action.languageCode)
+            is MainAction.ChangeLanguage -> applyLanguageSelection(action.languageCode)
             MainAction.LocateHandled -> consumeLocateTarget()
             is MainAction.ShareQRCode -> {
                 val bitmap = dataSource.share2QRCode(action.guid)
@@ -481,6 +538,16 @@ class MainViewModel(
                 // Handled by Activity via its onAction lambda
             }
         }
+    }
+
+    private fun applyLanguageSelection(languageCode: String) {
+        val resolved = when (Language.fromCode(languageCode)) {
+            Language.PERSIAN -> Language.PERSIAN
+            else -> Language.ENGLISH
+        }
+        dataSource.setLanguageOnboardingCompleted(true)
+        _uiState.update { it.copy(requiresLanguageSelection = false) }
+        dataSource.setApplicationLanguage(resolved.code)
     }
 
     // ---------- Initialization ----------
@@ -779,6 +846,61 @@ class MainViewModel(
         refreshSubscriptionInternal(subscriptionId)
     }
 
+    private fun refreshSubscriptionsOnAppOpen() {
+        viewModelScope.launch {
+            try {
+                initialPageReady.await()
+                val hasActiveSubscriptions = withContext(ioDispatcher) {
+                    dataSource.getSubscriptions().any {
+                        it.subscription.enabled && it.subscription.url.isNotBlank()
+                    }
+                }
+                val nowElapsedMs = clockMillis()
+                if (!shouldAutoRefreshSubscriptionsOnOpen(
+                        hasActiveSubscriptions = hasActiveSubscriptions,
+                        isSyncing = uiState.value.isSubscriptionSyncing,
+                        lastAttemptElapsedMs = lastAutoRefreshAttemptElapsedMs,
+                        nowElapsedMs = nowElapsedMs
+                    )
+                ) {
+                    return@launch
+                }
+                lastAutoRefreshAttemptElapsedMs = nowElapsedMs
+
+                subscriptionSyncMutex.withLock {
+                    _uiState.update { it.copy(isSubscriptionSyncing = true) }
+                    try {
+                        withContext(ioDispatcher) {
+                            val result = dataSource.updateConfigViaSubAll()
+                            if (result.configCount > 0) {
+                                setupGroupTab(forceRefresh = true).join()
+                                refreshSelectedGuid()
+                                dataSource.syncSubscriptions(forceReschedule = true)
+                            } else {
+                                dataSource.syncSubscriptions(forceReschedule = false)
+                            }
+                            LogUtil.i(
+                                AppConfig.TAG,
+                                "App-open subscription sync finished: configs=${result.configCount}, " +
+                                    "success=${result.successCount}, failed=${result.failureCount}"
+                            )
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (e: Exception) {
+                        LogUtil.e(AppConfig.TAG, "App-open subscription auto-refresh failed", e)
+                    } finally {
+                        _uiState.update { it.copy(isSubscriptionSyncing = false) }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "App-open subscription check failed", e)
+            }
+        }
+    }
+
     private fun refreshSubscriptionInternal(subId: String) {
         if (uiState.value.isSubscriptionSyncing) return
         launchLoading {
@@ -799,6 +921,7 @@ class MainViewModel(
                         if (result.configCount > 0) {
                             setupGroupTab(forceRefresh = true).join()
                             refreshSelectedGuid()
+                            dataSource.syncSubscriptions(forceReschedule = true)
                         }
                         when {
                             result.successCount + result.failureCount + result.skipCount == 0 ->
@@ -1123,6 +1246,7 @@ class MainViewModel(
         bulkTestJob = null
         pendingSmartConnectRequestId = null
         smartConnectFreshDelays.clear()
+        clearConnectionVerification()
         testRequests.cancelBulk()
         testRequests.invalidateCurrent()
         cancelPendingTestResults()
@@ -1136,7 +1260,8 @@ class MainViewModel(
                 isTesting = testRequests.isTesting,
                 isSmartConnecting = keepSmartConnecting || pendingSmartConnectRequestId != null,
                 status = if (testRequests.isTesting) MainStatus.Testing
-                else if (it.isRunning) MainStatus.Connected else MainStatus.Disconnected
+                else if (it.isRunning) MainStatus.Connected else MainStatus.Disconnected,
+                testingServerGuids = if (testRequests.isTesting) it.testingServerGuids else emptySet()
             )
         }
     }
@@ -1175,7 +1300,8 @@ class MainViewModel(
         _uiState.update {
             it.copy(
                 isTesting = true,
-                status = MainStatus.Testing
+                status = MainStatus.Testing,
+                testingServerGuids = serverGuids.toSet()
             )
         }
         bulkTestJob = viewModelScope.launch {
@@ -1202,11 +1328,39 @@ class MainViewModel(
         pendingTestResults.clear()
     }
 
-    fun testCurrentServerRealPing() {
+    fun testCurrentServerRealPing(isInitialConnectVerification: Boolean = false) {
         if (!uiState.value.isRunning) return
         val requestId = testRequests.beginCurrent()
-        _uiState.update { it.copy(isTesting = true, status = MainStatus.Testing) }
+        if (isInitialConnectVerification) {
+            verifyingConnectionRequestId = requestId
+            _isVerifyingConnection.value = true
+        } else {
+            clearConnectionVerification()
+        }
+        _uiState.update { state ->
+            val currentGuid = state.selectedGuid?.takeIf { it.isNotBlank() }
+            state.copy(
+                isTesting = true,
+                status = MainStatus.Testing,
+                testingServerGuids = if (currentGuid != null) {
+                    state.testingServerGuids + currentGuid
+                } else {
+                    state.testingServerGuids
+                }
+            )
+        }
         dataSource.testCurrentServerRealPing(requestId)
+    }
+
+    private fun clearConnectionVerification() {
+        verifyingConnectionRequestId = null
+        _isVerifyingConnection.value = false
+    }
+
+    private fun clearConnectionVerificationIfMatches(requestId: String) {
+        if (verifyingConnectionRequestId == requestId) {
+            clearConnectionVerification()
+        }
     }
 
     private fun applyActiveConnectionPingResult(delayMillis: Long) {
@@ -1322,13 +1476,17 @@ class MainViewModel(
             _connectedSinceElapsedMs.value = null
         }
 
-        if (!running || clearTestingText) testRequests.invalidateCurrent()
+        if (!running || clearTestingText) {
+            clearConnectionVerification()
+            testRequests.invalidateCurrent()
+        }
         _uiState.update { state ->
             state.copy(
                 isRunning = running,
                 isTesting = testRequests.isTesting,
                 status = if (!clearTestingText && state.isRunning == running) state.status
-                else if (running) MainStatus.Connected else MainStatus.Disconnected
+                else if (running) MainStatus.Connected else MainStatus.Disconnected,
+                testingServerGuids = if (testRequests.isTesting) state.testingServerGuids else emptySet()
             )
         }
     }

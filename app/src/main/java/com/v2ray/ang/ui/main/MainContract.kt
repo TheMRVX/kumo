@@ -55,7 +55,9 @@ data class MainUiState(
     val activeSubscription: ActiveSubscriptionUiModel? = null,
     val isSubscriptionSyncing: Boolean = false,
     val isSmartConnecting: Boolean = false,
-    val isInitialServersLoaded: Boolean = false
+    val isInitialServersLoaded: Boolean = false,
+    val testingServerGuids: Set<String> = emptySet(),
+    val requiresLanguageSelection: Boolean = false
 )
 
 /**
@@ -84,6 +86,7 @@ sealed interface MainAction {
     data object RemoveInvalidServers : MainAction
     data object SortByTestResults : MainAction
     data object UpdateSubscriptions : MainAction
+    data object RefreshSubscriptionsOnAppOpen : MainAction
     data object ExportAll : MainAction
 
     data object ImportQRcode : MainAction
@@ -106,6 +109,8 @@ sealed interface MainAction {
     data class ImportBatchConfig(val configText: String) : MainAction
     data class RefreshSubscription(val subscriptionId: String) : MainAction
     data class RemoveSubscription(val subscriptionId: String) : MainAction
+    data class CompleteLanguageOnboarding(val languageCode: String) : MainAction
+    data class ChangeLanguage(val languageCode: String) : MainAction
 
     data object LocateHandled : MainAction
 }

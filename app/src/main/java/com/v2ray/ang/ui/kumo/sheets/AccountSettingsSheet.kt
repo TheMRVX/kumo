@@ -74,7 +74,6 @@ import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.enums.Language
 import com.v2ray.ang.enums.RoutingType
-import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.kumo.components.ActiveSubscriptionCard
@@ -88,10 +87,14 @@ import com.v2ray.ang.ui.kumo.theme.KumoColor
 import com.v2ray.ang.ui.kumo.theme.KumoLayout
 import com.v2ray.ang.ui.kumo.theme.KumoRadius
 import com.v2ray.ang.ui.kumo.theme.KumoSpacing
+import com.v2ray.ang.ui.kumo.theme.rememberIsPersianLocale
 import com.v2ray.ang.ui.kumo.theme.tabular
 import com.v2ray.ang.ui.main.ActiveSubscriptionUiModel
 import com.v2ray.ang.ui.perappproxy.PerAppProxyActivity
 import com.v2ray.ang.util.Utils
+
+internal fun resolveActiveLanguageSubtitleRes(isPersian: Boolean): Int =
+    if (isPersian) R.string.kumo_language_persian_full else R.string.kumo_language_english_full
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,6 +106,7 @@ fun AccountSettingsSheet(
     onRefreshSubscription: (String) -> Unit,
     onRemoveSubscription: (String) -> Unit,
     onUpdateSubscriptions: () -> Unit,
+    onChangeLanguage: (String) -> Unit,
     onDismissRequest: () -> Unit,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 ) {
@@ -613,14 +617,8 @@ fun AccountSettingsSheet(
                     modifier = Modifier.padding(horizontal = KumoSpacing.lg)
                 )
 
-                val currentLang = MmkvManager.decodeSettingsString(AppConfig.PREF_LANGUAGE) ?: Language.AUTO.code
-                val isFa = currentLang == Language.PERSIAN.code ||
-                    (currentLang == Language.AUTO.code && java.util.Locale.getDefault().language == Language.PERSIAN.code)
-                val langSubtitle = when (currentLang) {
-                    Language.PERSIAN.code -> stringResource(R.string.kumo_language_persian_full)
-                    Language.ENGLISH.code -> stringResource(R.string.kumo_language_english_full)
-                    else -> stringResource(R.string.kumo_language_auto)
-                }
+                val isFa = rememberIsPersianLocale()
+                val langSubtitle = stringResource(resolveActiveLanguageSubtitleRes(isFa))
                 val langBadge = stringResource(
                     com.v2ray.ang.ui.kumo.resolveLanguageSwitchLabelRes(isFa)
                 )
@@ -639,7 +637,7 @@ fun AccountSettingsSheet(
                             onClickLabel = stringResource(R.string.kumo_acc_switch_language),
                             onClick = {
                                 val target = if (isFa) Language.ENGLISH.code else Language.PERSIAN.code
-                                AppLocaleManager.setApplicationLanguage(target)
+                                onChangeLanguage(target)
                             }
                         )
                         .padding(horizontal = KumoSpacing.lg, vertical = 14.dp),

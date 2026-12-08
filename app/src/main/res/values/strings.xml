@@ -648,10 +648,20 @@
     <string name="kumo_acc_remove_subscription">Remove active subscription</string>
     <string name="kumo_acc_connection_status_duration">%1$s, duration %2$s</string>
     <string name="kumo_test_connection">Test Connection</string>
+    <string name="kumo_cancel_test">Cancel Test</string>
     <string name="kumo_acc_cancel_connection_test">Cancel connection test</string>
     <string name="kumo_toast_paused_hint">Paused · tap to resume</string>
     <string name="kumo_loading_servers">Loading servers…</string>
     <string name="kumo_clipboard_empty">Clipboard is empty</string>
     <string name="kumo_clipboard_invalid_content">Clipboard doesn\'t contain a valid link or config</string>
     <string name="kumo_sync_actions_disabled_hint">Syncing subscription — actions temporarily paused</string>
+    <string name="kumo_lang_onboarding_title">Choose Your Language</string>
+    <string name="kumo_lang_onboarding_subtitle_alt">زبان خود را انتخاب کنید</string>
+    <string name="kumo_lang_onboarding_english_native">English</string>
+    <string name="kumo_lang_onboarding_english_desc">Continue in English</string>
+    <string name="kumo_lang_onboarding_persian_native">فارسی</string>
+    <string name="kumo_lang_onboarding_persian_desc">ادامه به زبان فارسی</string>
+    <string name="kumo_lang_onboarding_continue_en">Continue</string>
+    <string name="kumo_lang_onboarding_continue_fa">ادامه</string>
+    <string name="kumo_lang_onboarding_hint">You can change this anytime in Settings</string>
 </resources>

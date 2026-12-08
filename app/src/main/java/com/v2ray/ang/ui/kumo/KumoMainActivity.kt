@@ -10,18 +10,20 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.AngApplication
 import com.v2ray.ang.R
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.enums.PermissionType
-import com.v2ray.ang.extension.toast
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.base.HelperBaseComponentActivity
+import com.v2ray.ang.ui.kumo.components.KumoLanguageOnboardingScreen
 import com.v2ray.ang.ui.kumo.components.KumoSplashScreen
 import com.v2ray.ang.ui.kumo.components.KumoToastManager
 import com.v2ray.ang.ui.kumo.components.ToastType
@@ -41,11 +43,34 @@ class KumoMainActivity : HelperBaseComponentActivity() {
             if (it.resultCode == RESULT_OK) startV2Ray()
         }
 
+    private var wasBackgrounded = false
+    private var suppressNextBackgroundRefresh = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         mainViewModel.onAction(MainAction.Initialize)
+        if (savedInstanceState == null) {
+            mainViewModel.onAction(MainAction.RefreshSubscriptionsOnAppOpen)
+        }
+    }
 
-        checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
+    override fun onStart() {
+        super.onStart()
+        if (wasBackgrounded) {
+            wasBackgrounded = false
+            if (suppressNextBackgroundRefresh) {
+                suppressNextBackgroundRefresh = false
+            } else {
+                mainViewModel.onAction(MainAction.RefreshSubscriptionsOnAppOpen)
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) {
+            wasBackgrounded = true
+        }
     }
 
     @Composable
@@ -53,24 +78,43 @@ class KumoMainActivity : HelperBaseComponentActivity() {
         BackHandler { moveTaskToBack(false) }
 
         KumoTheme {
+            val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
             var isSplashFinished by rememberSaveable {
                 mutableStateOf(false)
             }
+            var hasRequestedNotificationPermission by rememberSaveable {
+                mutableStateOf(false)
+            }
+
+            LaunchedEffect(uiState.requiresLanguageSelection) {
+                if (!uiState.requiresLanguageSelection && !hasRequestedNotificationPermission) {
+                    hasRequestedNotificationPermission = true
+                    checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
+                }
+            }
 
             Box(modifier = Modifier.fillMaxSize()) {
-                KumoMainScreen(
-                    mainViewModel = mainViewModel,
-                    onAction = { action ->
-                        when (action) {
-                            MainAction.ToggleService -> handleToggleAction()
-                            MainAction.ConnectSelectedServer -> connectSelectedServer()
-                            MainAction.TestCurrentServer -> handlePingAction()
-                            MainAction.ImportQRcode -> importQRcode()
-                            is MainAction.SelectServer -> setSelectServer(action.guid)
-                            else -> mainViewModel.onAction(action)
+                if (uiState.requiresLanguageSelection) {
+                    KumoLanguageOnboardingScreen(
+                        onConfirmLanguage = { languageCode ->
+                            mainViewModel.onAction(MainAction.CompleteLanguageOnboarding(languageCode))
                         }
-                    }
-                )
+                    )
+                } else {
+                    KumoMainScreen(
+                        mainViewModel = mainViewModel,
+                        onAction = { action ->
+                            when (action) {
+                                MainAction.ToggleService -> handleToggleAction()
+                                MainAction.ConnectSelectedServer -> connectSelectedServer()
+                                MainAction.TestCurrentServer -> handlePingAction()
+                                MainAction.ImportQRcode -> importQRcode()
+                                is MainAction.SelectServer -> setSelectServer(action.guid)
+                                else -> mainViewModel.onAction(action)
+                            }
+                        }
+                    )
+                }
 
                 if (!isSplashFinished) {
                     KumoSplashScreen(
@@ -106,6 +150,7 @@ class KumoMainActivity : HelperBaseComponentActivity() {
         if (intent == null) {
             startV2Ray()
         } else {
+            suppressNextBackgroundRefresh = true
             requestVpnPermission.launch(intent)
         }
     }
@@ -165,6 +210,7 @@ class KumoMainActivity : HelperBaseComponentActivity() {
     }
 
     private fun importQRcode() {
+        suppressNextBackgroundRefresh = true
         launchQRCodeScanner { scanResult ->
             if (scanResult != null) {
                 mainViewModel.onAction(MainAction.ImportBatchConfig(scanResult))

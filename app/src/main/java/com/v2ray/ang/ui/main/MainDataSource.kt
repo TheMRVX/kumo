@@ -71,6 +71,11 @@ interface MainDataSource : Closeable {
     fun cancelAllPing()
     fun testCurrentServerRealPing(requestId: String)
 
-    fun syncSubscriptions()
+    fun syncSubscriptions(forceReschedule: Boolean = false)
     fun initAssets()
+
+    fun isLanguageOnboardingCompleted(): Boolean
+    fun setLanguageOnboardingCompleted(completed: Boolean)
+    fun getSavedLanguageCode(): String?
+    fun setApplicationLanguage(languageCode: String)
 }

@@ -57,11 +57,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.enums.Language
-import com.v2ray.ang.handler.AppLocaleManager
-import com.v2ray.ang.handler.MmkvManager
 import androidx.compose.ui.semantics.stateDescription
 import com.v2ray.ang.ui.kumo.components.ActiveServerCard
 import com.v2ray.ang.ui.kumo.components.AkatsukiCloudButton
@@ -80,6 +77,7 @@ import com.v2ray.ang.ui.kumo.theme.KumoLayout
 import com.v2ray.ang.ui.kumo.theme.KumoRadius
 import com.v2ray.ang.ui.kumo.theme.KumoSpacing
 import com.v2ray.ang.ui.kumo.theme.KumoTextStyles
+import com.v2ray.ang.ui.kumo.theme.rememberIsPersianLocale
 import com.v2ray.ang.ui.kumo.theme.rememberLocalizedProgressText
 import com.v2ray.ang.ui.main.ConnectReadiness
 import com.v2ray.ang.ui.main.MainAction
@@ -262,6 +260,9 @@ fun KumoMainScreen(
             topBar = {
                 KumoTopBar(
                     isExpandedLayout = isExpandedLayout,
+                    onChangeLanguage = { languageCode ->
+                        onAction(MainAction.ChangeLanguage(languageCode))
+                    },
                     onOpenSettings = { showAccountSheet = true }
                 )
             }
@@ -342,6 +343,7 @@ fun KumoMainScreen(
                                 servers = servers,
                                 selectedGuid = selectedGuid.orEmpty(),
                                 isTesting = isTesting,
+                                testingServerGuids = uiState.testingServerGuids,
                                 isSmartConnecting = uiState.isSmartConnecting,
                                 testProgressText = testProgressText,
                                 onSelectServer = { guid -> onAction(MainAction.SelectServer(guid)) },
@@ -426,6 +428,7 @@ fun KumoMainScreen(
                 servers = servers,
                 selectedGuid = selectedGuid.orEmpty(),
                 isTesting = isTesting,
+                testingServerGuids = uiState.testingServerGuids,
                 isSmartConnecting = uiState.isSmartConnecting,
                 testProgressText = testProgressText,
                 onSelectServer = { guid ->
@@ -468,6 +471,9 @@ fun KumoMainScreen(
             onUpdateSubscriptions = {
                 onAction(MainAction.UpdateSubscriptions)
             },
+            onChangeLanguage = { languageCode ->
+                onAction(MainAction.ChangeLanguage(languageCode))
+            },
             onDismissRequest = { showAccountSheet = false }
         )
     }
@@ -479,11 +485,10 @@ internal fun resolveLanguageSwitchLabelRes(isPersian: Boolean): Int =
 @Composable
 private fun KumoTopBar(
     isExpandedLayout: Boolean,
+    onChangeLanguage: (String) -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    val currentLang = MmkvManager.decodeSettingsString(AppConfig.PREF_LANGUAGE) ?: Language.AUTO.code
-    val isFa = currentLang == Language.PERSIAN.code ||
-        (currentLang == Language.AUTO.code && java.util.Locale.getDefault().language == Language.PERSIAN.code)
+    val isFa = rememberIsPersianLocale()
     val langLabel = stringResource(resolveLanguageSwitchLabelRes(isFa))
 
     Box(
@@ -532,7 +537,7 @@ private fun KumoTopBar(
                             onClickLabel = stringResource(R.string.kumo_acc_switch_language),
                             onClick = {
                                 val target = if (isFa) Language.ENGLISH.code else Language.PERSIAN.code
-                                AppLocaleManager.setApplicationLanguage(target)
+                                onChangeLanguage(target)
                             }
                         )
                         .padding(horizontal = KumoSpacing.lg),

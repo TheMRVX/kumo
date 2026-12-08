@@ -241,6 +241,7 @@ object AngConfigManager {
                     val subItem = MmkvManager.decodeSubscription(entry.guid)
                     if (subItem != null) {
                         combinedUpdate += updateConfigViaSub(SubscriptionCache(entry.guid, subItem))
+                        SubscriptionUpdater.syncOne(subId = entry.guid)
                     }
                 }
                 val allExisted = subParse.subscriptions.all { it.existed }
@@ -807,6 +808,12 @@ object AngConfigManager {
         val existing = subscriptions.firstOrNull { it.subscription.url.trim() == normalizedUrl }
         if (existing != null) {
             existing.subscription.enabled = true
+            existing.subscription.autoUpdate = true
+            if (existing.subscription.updateInterval <= 0L ||
+                existing.subscription.updateInterval > AppConfig.SUBSCRIPTION_DEFAULT_INTERVAL_MINUTES
+            ) {
+                existing.subscription.updateInterval = AppConfig.SUBSCRIPTION_DEFAULT_INTERVAL_MINUTES
+            }
             if (existing.subscription.remarks.isBlank()) {
                 existing.subscription.remarks = deriveSubscriptionRemarks(normalizedUrl)
             }
@@ -821,6 +828,8 @@ object AngConfigManager {
             remarks = deriveSubscriptionRemarks(normalizedUrl)
             this.url = normalizedUrl
             enabled = true
+            autoUpdate = true
+            updateInterval = AppConfig.SUBSCRIPTION_DEFAULT_INTERVAL_MINUTES
             allowInsecureUrl = allowHttp && Utils.isHttpSubscriptionUrl(normalizedUrl)
         }
         val newGuid = Utils.getUuid()

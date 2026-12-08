@@ -648,10 +648,20 @@
     <string name="kumo_acc_remove_subscription">حذف اشتراک فعال</string>
     <string name="kumo_acc_connection_status_duration">%1$s، مدت اتصال %2$s</string>
     <string name="kumo_test_connection">تست اتصال</string>
+    <string name="kumo_cancel_test">لغو تست</string>
     <string name="kumo_acc_cancel_connection_test">لغو تست اتصال</string>
     <string name="kumo_toast_paused_hint">متوقف‌شده · برای ادامه لمس کنید</string>
     <string name="kumo_loading_servers">در حال بارگذاری سرورها…</string>
     <string name="kumo_clipboard_empty">حافظه موقت خالی است</string>
     <string name="kumo_clipboard_invalid_content">محتوای حافظه موقت لینک یا کانفیگ معتبر نیست</string>
     <string name="kumo_sync_actions_disabled_hint">در حال همگام‌سازی اشتراک — دکمه‌ها موقتاً غیرفعال هستند</string>
+    <string name="kumo_lang_onboarding_title">زبان خود را انتخاب کنید</string>
+    <string name="kumo_lang_onboarding_subtitle_alt">Choose Your Language</string>
+    <string name="kumo_lang_onboarding_english_native">English</string>
+    <string name="kumo_lang_onboarding_english_desc">Continue in English</string>
+    <string name="kumo_lang_onboarding_persian_native">فارسی</string>
+    <string name="kumo_lang_onboarding_persian_desc">ادامه به زبان فارسی</string>
+    <string name="kumo_lang_onboarding_continue_en">Continue</string>
+    <string name="kumo_lang_onboarding_continue_fa">ادامه</string>
+    <string name="kumo_lang_onboarding_hint">هر زمان می‌توانید از تنظیمات زبان را تغییر دهید</string>
 </resources>
