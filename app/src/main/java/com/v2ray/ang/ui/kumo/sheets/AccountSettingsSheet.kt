@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Http
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.CircularProgressIndicator
@@ -76,6 +77,7 @@ import com.v2ray.ang.enums.Language
 import com.v2ray.ang.enums.RoutingType
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.ui.kumo.KumoAdvancedSettingsActivity
 import com.v2ray.ang.ui.kumo.components.ActiveSubscriptionCard
 import com.v2ray.ang.ui.kumo.components.KumoToastManager
 import com.v2ray.ang.ui.kumo.components.ToastType
@@ -655,6 +657,61 @@ fun AccountSettingsSheet(
                             color = KumoColor.AkatsukiRedVibrant
                         )
                     }
+                }
+
+                HorizontalDivider(
+                    thickness = KumoBorder.hairline,
+                    color = KumoColor.WhiteHairlineSubtle,
+                    modifier = Modifier.padding(horizontal = KumoSpacing.lg)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 60.dp)
+                        .testTag("kumo_advanced_settings_row")
+                        .semantics(mergeDescendants = true) {}
+                        .appleClickable(
+                            scaleDown = 0.99f,
+                            alphaDown = 0.88f,
+                            shape = KumoRadius.controlShape,
+                            role = Role.Button,
+                            onClick = {
+                                context.startActivity(
+                                    Intent(context, KumoAdvancedSettingsActivity::class.java)
+                                )
+                            }
+                        )
+                        .padding(horizontal = KumoSpacing.lg, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = null,
+                        tint = KumoColor.AkatsukiRedVibrant,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.kumo_advanced_settings),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = KumoColor.TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.kumo_advanced_settings_summary),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = KumoColor.TextSecondary
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(KumoSpacing.sm))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = KumoColor.TextTertiary,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
 

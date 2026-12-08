@@ -53,62 +53,83 @@ fun ActiveServerCard(
         else -> stringResource(R.string.kumo_tap_to_select_location)
     }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .testTag("kumo_active_server_card")
-            .kumoCard(shape = KumoRadius.surfaceShape)
-            .semantics(mergeDescendants = true) {}
-            .appleClickable(
-                scaleDown = 0.985f,
-                alphaDown = 0.86f,
-                shape = KumoRadius.surfaceShape,
-                role = Role.Button,
-                onClickLabel = stringResource(R.string.kumo_select_server),
-                onClick = onClick
-            )
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = Icons.Default.Public,
-            contentDescription = null,
-            tint = KumoColor.AkatsukiRedVibrant,
-            modifier = Modifier.size(20.dp)
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.kumo_server_list),
+            style = MaterialTheme.typography.labelMedium,
+            color = KumoColor.TextTertiary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .testTag("kumo_active_server_section_label")
+                .padding(start = KumoSpacing.xs, bottom = KumoSpacing.sm)
         )
 
-        Spacer(modifier = Modifier.width(14.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 68.dp)
+                .testTag("kumo_active_server_card")
+                .kumoCard(shape = KumoRadius.surfaceShape)
+                .semantics(mergeDescendants = true) {}
+                .appleClickable(
+                    scaleDown = 0.985f,
+                    alphaDown = 0.86f,
+                    shape = KumoRadius.surfaceShape,
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.kumo_select_server),
+                    onClick = onClick
+                )
+                .padding(horizontal = KumoSpacing.lg, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(KumoColor.ElevatedSurface),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Public,
+                    contentDescription = null,
+                    tint = KumoColor.AkatsukiRedVibrant,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = serverName?.takeIf { it.isNotBlank() }
-                    ?: stringResource(R.string.kumo_select_server),
-                style = MaterialTheme.typography.titleMedium,
-                color = KumoColor.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitleText,
-                style = MaterialTheme.typography.bodySmall,
-                color = KumoColor.TextTertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Spacer(modifier = Modifier.width(14.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = serverName?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.kumo_select_server),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = KumoColor.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitleText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = KumoColor.TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.width(KumoSpacing.md))
+
+            Icon(
+                imageVector = Icons.Default.UnfoldMore,
+                contentDescription = null,
+                tint = KumoColor.TextSecondary,
+                modifier = Modifier
+                    .size(22.dp)
+                    .testTag("kumo_active_server_list_indicator")
             )
         }
-
-        Spacer(modifier = Modifier.width(KumoSpacing.md))
-
-        Icon(
-            imageVector = Icons.Default.UnfoldMore,
-            contentDescription = null,
-            tint = KumoColor.TextSecondary,
-            modifier = Modifier
-                .size(20.dp)
-                .testTag("kumo_active_server_list_indicator")
-        )
     }
 }
 

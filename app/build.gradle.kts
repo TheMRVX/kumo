@@ -22,8 +22,8 @@ android {
         applicationId = "com.themrvx.kumo"
         minSdk = 24
         targetSdk = 36
-        versionCode = 752
-        versionName = (project.findProperty("kumoVersion") as? String)?.takeIf { it.isNotBlank() } ?: "2.3.12"
+        versionCode = 753
+        versionName = (project.findProperty("kumoVersion") as? String)?.takeIf { it.isNotBlank() } ?: "2.3.13"
 
         val abiFilterList = (properties["ABI_FILTERS"] as? String)?.split(';')
         splits {
@@ -295,7 +295,7 @@ dependencies {
 
 // Mirror only the playstore universal debug APK to app/build/outputs/apk/debug/app-debug.apk
 // for emulator preview compatibility while keeping flavors, ABI splits, and release outputs intact.
-val resolvedVersionName = android.defaultConfig.versionName ?: "2.3.12"
+val resolvedVersionName = android.defaultConfig.versionName ?: "2.3.13"
 val mirrorPlaystoreUniversalDebugApk by tasks.registering(Copy::class) {
     val sourceApk = layout.buildDirectory.file("outputs/apk/playstore/debug/KUMO_${resolvedVersionName}_universal.apk")
     val targetDir = layout.buildDirectory.dir("outputs/apk/debug")

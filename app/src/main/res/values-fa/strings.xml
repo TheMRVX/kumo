@@ -567,6 +567,7 @@
     <string name="kumo_connection_unreachable">عدم اتصال</string>
     <string name="kumo_smart_connect">اتصال هوشمند (سریع‌ترین)</string>
     <string name="kumo_select_server">انتخاب سرور</string>
+    <string name="kumo_server_list">لیست سرورها</string>
     <string name="kumo_ping_all">تست پینگ همه سرورها</string>
     <string name="kumo_account_settings">حساب کاربری و تنظیمات</string>
     <string name="kumo_my_account">حساب کاربری من</string>
@@ -578,6 +579,10 @@
     <string name="kumo_split_tunneling_summary">انتخاب برنامه‌های عبوری از فیلترشکن</string>
     <string name="kumo_auto_connect">اتصال خودکار</string>
     <string name="kumo_auto_connect_summary">روشن شدن خودکار با باز شدن برنامه</string>
+    <string name="kumo_advanced_settings">تنظیمات پیشرفته</string>
+    <string name="kumo_advanced_settings_summary">گزینه‌های تخصصی هسته و شبکه</string>
+    <string name="kumo_advanced_settings_empty_desc">گزینه‌های پیشرفته شبکه و هسته اتصال به‌تدریج در این بخش اضافه می‌شوند.</string>
+    <string name="kumo_acc_navigate_back">بازگشت</string>
     <string name="kumo_active_profile">اشتراک فعال</string>
     <string name="kumo_no_servers">سروری یافت نشد</string>
     <string name="kumo_paste">جاگذاری</string>

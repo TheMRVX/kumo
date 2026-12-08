@@ -43,7 +43,7 @@ jobs:
           RAW_TAG="${GITHUB_REF#refs/tags/}"
         else
           RAW_TAG=$(grep 'versionName =' app/build.gradle.kts | head -1 | awk -F'"' '{print $(NF-1)}')
-          [ -z "$RAW_TAG" ] && RAW_TAG="2.3.12"
+          [ -z "$RAW_TAG" ] && RAW_TAG="2.3.13"
         fi
         CLEAN_VERSION="${RAW_TAG#v}"
         echo "RAW_TAG=$RAW_TAG" >> $GITHUB_ENV
@@ -215,7 +215,7 @@ jobs:
             TAG="${GITHUB_REF#refs/tags/}"
           else
             TAG=$(grep 'versionName =' app/build.gradle.kts 2>/dev/null | head -1 | awk -F'"' '{print $(NF-1)}')
-            [ -z "$TAG" ] && TAG="2.3.12"
+            [ -z "$TAG" ] && TAG="2.3.13"
           fi
           CLEAN_VERSION="${TAG#v}"
           echo "RELEASE_TAG=$TAG" >> $GITHUB_ENV

@@ -567,6 +567,7 @@
     <string name="kumo_connection_unreachable">Unreachable</string>
     <string name="kumo_smart_connect">Smart Connect (Fastest)</string>
     <string name="kumo_select_server">Select Location</string>
+    <string name="kumo_server_list">Server List</string>
     <string name="kumo_ping_all">Test All</string>
     <string name="kumo_account_settings">Account &amp; Settings</string>
     <string name="kumo_my_account">My Account</string>
@@ -578,6 +579,10 @@
     <string name="kumo_split_tunneling_summary">Choose which apps use the VPN</string>
     <string name="kumo_auto_connect">Auto Connect</string>
     <string name="kumo_auto_connect_summary">Connect automatically on app launch</string>
+    <string name="kumo_advanced_settings">Advanced Settings</string>
+    <string name="kumo_advanced_settings_summary">Core, routing, and network options</string>
+    <string name="kumo_advanced_settings_empty_desc">Additional network and core controls will appear here as they are added.</string>
+    <string name="kumo_acc_navigate_back">Navigate back</string>
     <string name="kumo_active_profile">Active Subscription</string>
     <string name="kumo_no_servers">No servers found</string>
     <string name="kumo_paste">Paste</string>

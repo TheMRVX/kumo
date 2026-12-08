@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -193,7 +194,11 @@ fun AkatsukiCloudButton(
             Image(
                 painter = painterResource(id = R.drawable.ic_kumo_cloud),
                 contentDescription = null,
-                modifier = Modifier.size(width = 166.dp, height = 122.dp),
+                // Optically center the asymmetric cloud emblem inside the circle (physical X, RTL-safe):
+                // compensates for uneven PNG vertical padding (top 37px vs bottom 65px) and right-heavy cloud mass.
+                modifier = Modifier
+                    .size(width = 166.dp, height = 122.dp)
+                    .absoluteOffset(x = (-5).dp, y = 4.dp),
                 colorFilter = cloudColorFilter
             )
         }

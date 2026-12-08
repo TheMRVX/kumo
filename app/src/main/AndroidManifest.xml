@@ -80,6 +80,10 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <activity
+            android:name=".ui.kumo.KumoAdvancedSettingsActivity"
+            android:exported="false" />
+
         <!-- Legacy Reference UI (Dormant) -->
         <activity
             android:name=".ui.main.MainActivity"

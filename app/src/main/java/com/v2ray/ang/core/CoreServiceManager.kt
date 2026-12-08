@@ -44,11 +44,57 @@ import libv2ray.ProcessFinder
 import java.lang.ref.SoftReference
 import java.net.InetSocketAddress
 
+internal data class DelayProbeOutcome(
+    val delayMillis: Long,
+    val errorMessage: String
+)
+
+internal fun measureDelayWithFallback(
+    primaryUrl: String,
+    fallbackUrl: String,
+    isCoreActive: () -> Boolean,
+    checkCancellation: () -> Unit = {},
+    measure: (String) -> Long,
+    onFailure: (attempt: String, error: Exception) -> Unit
+): DelayProbeOutcome {
+    if (!isCoreActive() || primaryUrl.isBlank()) {
+        return DelayProbeOutcome(delayMillis = -1L, errorMessage = "")
+    }
+
+    var time = -1L
+    var errorStr = ""
+
+    try {
+        time = measure(primaryUrl)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (e: Exception) {
+        onFailure("primary", e)
+        errorStr = e.message?.substringAfter("\":").orEmpty()
+    }
+
+    if (time == -1L && isCoreActive() && fallbackUrl.isNotBlank() && fallbackUrl != primaryUrl) {
+        checkCancellation()
+        try {
+            time = measure(fallbackUrl)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            onFailure("fallback", e)
+            errorStr = e.message?.substringAfter("\":").orEmpty()
+        }
+    }
+
+    return DelayProbeOutcome(delayMillis = time, errorMessage = errorStr)
+}
+
 object CoreServiceManager {
 
     private val coreController: CoreController = CoreNativeManager.newCoreController(CoreCallback())
     private val mMsgReceive = ReceiveMessageHandler()
     private var currentConfig: ProfileItem? = null
+    @Volatile
+    private var currentConfigGuid: String? = null
     private var processFinder: XrayProcessFinder? = null
     private var browserDialer: IDialerService? = null
     private var networkMonitor: NetworkMonitor? = null
@@ -138,6 +184,7 @@ object CoreServiceManager {
         }
 
         currentConfig = config
+        currentConfigGuid = guid
         var tunFd = vpnInterface?.fd ?: 0
         val dialerMode = BrowserDialerMode.from(config.browserDialerMode)
         val dialerAddr = if (dialerMode != null) {
@@ -196,6 +243,7 @@ object CoreServiceManager {
         networkMonitor?.unregister()
         networkMonitor = null
         currentVpnInterface = null
+        currentConfigGuid = null
 
         if (isRunning()) {
             CoroutineScope(Dispatchers.IO).launch {
@@ -323,32 +371,30 @@ object CoreServiceManager {
             return
         }
 
+        val profileGuid = currentConfigGuid
         connectionTestScope.coroutineContext.cancelChildren()
         connectionTestScope.launch {
-            var time = -1L
-            var errorStr = ""
-
-            try {
-                time = coreController.measureDelay(SettingsManager.getDelayTestUrl())
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to measure delay", e)
-                errorStr = e.message?.substringAfter("\":").orEmpty()
-            }
-            if (time == -1L) {
-                ensureActive()
-                try {
-                    time = coreController.measureDelay(SettingsManager.getDelayTestUrl(true))
-                } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to measure delay", e)
-                    errorStr = e.message?.substringAfter("\":").orEmpty()
+            val outcome = measureDelayWithFallback(
+                primaryUrl = SettingsManager.getDelayTestUrl(),
+                fallbackUrl = SettingsManager.getDelayTestUrl(true),
+                isCoreActive = { isRunning() && !isReloading },
+                checkCancellation = { ensureActive() },
+                measure = { url -> coreController.measureDelay(url) },
+                onFailure = { attempt, error ->
+                    val target = profileGuid?.takeIf { it.isNotBlank() }?.let { ", profile=$it" }.orEmpty()
+                    LogUtil.d(
+                        AppConfig.TAG,
+                        "StartCore-Manager: Delay probe failed (attempt=$attempt$target)",
+                        error
+                    )
                 }
-            }
+            )
 
             ensureActive()
-            val endpoint = if (time >= 0) SpeedtestManager.getRemoteIPInfo() else null
+            val endpoint = if (outcome.delayMillis >= 0) SpeedtestManager.getRemoteIPInfo() else null
             val result = ConnectionTestResult(
-                delayMillis = time,
-                errorMessage = errorStr,
+                delayMillis = outcome.delayMillis,
+                errorMessage = outcome.errorMessage,
                 country = endpoint?.country,
                 ipAddress = endpoint?.ipAddress,
             )

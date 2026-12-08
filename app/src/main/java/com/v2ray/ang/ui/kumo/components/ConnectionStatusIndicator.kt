@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,9 +47,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.kumo.theme.KumoBorder
 import com.v2ray.ang.ui.kumo.theme.KumoColor
@@ -57,6 +61,7 @@ import com.v2ray.ang.ui.kumo.theme.KumoRadius
 import com.v2ray.ang.ui.kumo.theme.KumoSpacing
 import com.v2ray.ang.ui.kumo.theme.KumoTextStyles
 import com.v2ray.ang.ui.kumo.theme.LocalReducedMotion
+import com.v2ray.ang.ui.kumo.theme.rememberIsPersianLocale
 import com.v2ray.ang.ui.main.ConnectionIndicatorState
 import com.v2ray.ang.ui.main.ConnectionStatus
 import java.util.Locale
@@ -183,8 +188,30 @@ fun ConnectionStatusIndicator(
         )
     }
 
+    val isPersian = rememberIsPersianLocale()
+    val pillLineHeightStyle = remember {
+        LineHeightStyle(
+            alignment = LineHeightStyle.Alignment.Center,
+            trim = LineHeightStyle.Trim.Both
+        )
+    }
+    val pillPlatformStyle = remember {
+        PlatformTextStyle(includeFontPadding = false)
+    }
+    val statusTextStyle = MaterialTheme.typography.labelLarge.copy(
+        lineHeight = 18.sp,
+        platformStyle = pillPlatformStyle,
+        lineHeightStyle = pillLineHeightStyle
+    )
+    val timerTextStyle = KumoTextStyles.telemetryValue.copy(
+        lineHeight = 18.sp,
+        platformStyle = pillPlatformStyle,
+        lineHeightStyle = pillLineHeightStyle
+    )
+
     Row(
         modifier = modifier
+            .heightIn(min = 32.dp)
             .testTag("kumo_connection_status_indicator")
             .semantics(mergeDescendants = true) {
                 contentDescription = accessibleSummary
@@ -196,7 +223,10 @@ fun ConnectionStatusIndicator(
                 color = borderColor,
                 shape = KumoRadius.pillShape
             )
-            .padding(horizontal = KumoSpacing.md, vertical = 7.dp),
+            .padding(
+                horizontal = KumoSpacing.md,
+                vertical = if (isPersian) 5.dp else 7.dp
+            ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (showSpinner) {
@@ -233,7 +263,7 @@ fun ConnectionStatusIndicator(
         ) {
             Text(
                 text = statusText,
-                style = MaterialTheme.typography.labelLarge,
+                style = statusTextStyle,
                 color = if (isConnected || isConnecting || isUnreachable) {
                     KumoColor.TextPrimary
                 } else {
@@ -265,7 +295,7 @@ fun ConnectionStatusIndicator(
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Text(
                         text = displayedDuration,
-                        style = KumoTextStyles.telemetryValue,
+                        style = timerTextStyle,
                         color = KumoColor.TextPrimary,
                         maxLines = 1,
                         softWrap = false,

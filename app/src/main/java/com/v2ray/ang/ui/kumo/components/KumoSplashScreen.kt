@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -108,7 +109,9 @@ fun KumoSplashScreen(
                 Image(
                     painter = painterResource(id = R.drawable.ic_kumo_cloud),
                     contentDescription = null,
-                    modifier = Modifier.size(112.dp)
+                    modifier = Modifier
+                        .size(112.dp)
+                        .absoluteOffset(x = (-3.5).dp, y = 2.5.dp)
                 )
             }
 

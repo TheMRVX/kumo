@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -168,7 +169,9 @@ fun KumoLanguageOnboardingScreen(
                     Image(
                         painter = painterResource(id = R.drawable.ic_kumo_cloud),
                         contentDescription = null,
-                        modifier = Modifier.size(82.dp)
+                        modifier = Modifier
+                            .size(82.dp)
+                            .absoluteOffset(x = (-2.5).dp, y = 2.dp)
                     )
                 }
 
