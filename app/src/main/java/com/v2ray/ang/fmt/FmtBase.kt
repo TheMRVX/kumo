@@ -42,18 +42,15 @@ open class FmtBase {
      */
     fun getQueryParam(uri: URI): Map<String, String> {
         val rawQuery = uri.rawQuery ?: return emptyMap()
+        // Split each pair on the first '=' only: RFC 3986 allows '=' inside a query value
+        // (e.g. path=/ws?ed=2048 or base64 padding). Pairs without '=' carry no value; skip them.
         return rawQuery.split("&")
             .asSequence()
-            .filter { it.isNotEmpty() }
+            .filter { it.contains("=") }
             .mapNotNull { segment ->
                 val parts = segment.split("=", limit = 2)
                 val key = parts[0]
-                if (key.isEmpty()) {
-                    null
-                } else {
-                    val value = if (parts.size > 1) Utils.decodeURIComponent(parts[1]) else ""
-                    key to value
-                }
+                if (key.isEmpty()) null else key to Utils.decodeURIComponent(parts[1])
             }
             .toMap()
     }

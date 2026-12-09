@@ -708,4 +708,22 @@
     <string name="kumo_replace_subscription">Replace Subscription</string>
     <string name="kumo_replace_subscription_hint">Entering a new subscription removes and replaces the current one.</string>
     <string name="kumo_replace_subscription_button">Replace Subscription</string>
+    <string name="title_pref_auto_remove_invalid_after_test">Auto delete invalid config after testing</string>
+    <string name="summary_pref_auto_remove_invalid_after_test">Deleted config cannot be recovered.</string>
+    <string name="title_pref_auto_sort_after_test">Auto sort after testing</string>
+    <string name="summary_pref_auto_sort_after_test">Sort servers automatically by measured latency after testing.</string>
+    <string name="title_pref_dns_validate_region">Validate Region</string>
+    <string name="summary_pref_dns_validate_region">Check the region of local DNS results and fall back to remote DNS on mismatch.</string>
+    <string name="title_dns_parallel_query">DNS Parallel Query</string>
+    <string name="summary_dns_parallel_query">Query multiple DNS servers in parallel and use the fastest response.</string>
+    <string name="title_dns_serve_stale">DNS Serve Stale</string>
+    <string name="summary_dns_serve_stale">When enabled, reduces DNS lookup waits; expired results are still used while the latest result is fetched.</string>
+    <string name="title_pref_hysteria_port_hopping_interval">Port Hopping Interval (seconds or min-max)</string>
+    <string name="kumo_settings_section_routing_tools">Routing &amp; Diagnostics</string>
+    <string name="kumo_settings_section_testing">Connection Testing</string>
+    <string name="kumo_settings_section_local_proxy">Local Proxy &amp; Sharing</string>
+    <string name="kumo_settings_invalid_number">Please enter a valid number</string>
+    <string name="kumo_settings_invalid_port">Port must be between 1 and 65535</string>
+    <string name="kumo_settings_invalid_mtu">MTU must be between 1280 and 65535</string>
+    <string name="kumo_settings_invalid_range">Enter a positive number or min-max range</string>
 </resources>

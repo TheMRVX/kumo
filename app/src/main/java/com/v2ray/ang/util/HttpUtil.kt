@@ -9,6 +9,9 @@ import okhttp3.ConnectionSpec
 import okhttp3.Credentials
 import okhttp3.EventListener
 import okhttp3.Handshake
+import okhttp3.Headers
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -326,21 +329,32 @@ object HttpUtil {
      * @param url The URL to fetch content from.
      * @param timeout The timeout value in milliseconds.
      * @param httpPort The HTTP port to use.
+     * @param onResponseHeaders Receives the headers of the successful response that produced the returned content.
      * @return The content of the URL as a string.
      * @throws IOException If an I/O error occurs.
      */
     @Throws(IOException::class)
-    fun getUrlContentWithUserAgent(request: UrlContentRequest): String =
-        getUrlContentWithUserAgentAndMetadata(request).body
+    fun getUrlContentWithUserAgent(
+        request: UrlContentRequest,
+        onResponseHeaders: ((Headers) -> Unit)? = null
+    ): String =
+        getUrlContentWithUserAgentAndMetadata(request, onResponseHeaders).body
 
     /**
      * Retrieves subscription body content along with optional `Subscription-Userinfo` header metadata.
      */
     @Throws(IOException::class)
-    fun getUrlContentWithUserAgentAndMetadata(request: UrlContentRequest): SubscriptionFetchResponse {
+    fun getUrlContentWithUserAgentAndMetadata(
+        request: UrlContentRequest,
+        onResponseHeaders: ((Headers) -> Unit)? = null
+    ): SubscriptionFetchResponse {
         var currentUrl = request.url?.trim()
         var redirects = 0
         val maxRedirects = 5
+
+        // Store origin
+        val originalUrl = (currentUrl ?: throw IOException("Empty subscription URL")).toHttpUrl()
+        val headersMap = JsonUtil.parseHeadersToMap(request.requestHeaders)
 
         while (redirects++ < maxRedirects) {
             val activeUrl = currentUrl ?: throw IOException("Empty subscription URL")
@@ -361,14 +375,21 @@ object HttpUtil {
                 .header("Accept", "text/plain, */*;q=0.1")
                 .header("Connection", "close")
 
-            applyEmbeddedBasicAuthHeader(activeUrl, requestBuilder)
+            val targetUrl = activeUrl.toHttpUrl()
+            val sameOrigin =
+                targetUrl.scheme == originalUrl.scheme &&
+                    targetUrl.host == originalUrl.host &&
+                    targetUrl.port == originalUrl.port
 
-            val headersMap = JsonUtil.parseHeadersToMap(request.requestHeaders)
-            for ((key, value) in headersMap) {
-                LogUtil.d(AppConfig.TAG, "Adding custom header: $key")
-                try {
-                    requestBuilder.header(key, value)
-                } catch (_: IllegalArgumentException) {
+            if (sameOrigin) {
+                applyEmbeddedBasicAuthHeader(activeUrl, requestBuilder)
+
+                for ((key, value) in headersMap) {
+                    LogUtil.d(AppConfig.TAG, "Adding custom header: $key")
+                    try {
+                        requestBuilder.header(key, value)
+                    } catch (_: IllegalArgumentException) {
+                    }
                 }
             }
 
@@ -392,17 +413,18 @@ object HttpUtil {
                             throw IOException("Redirect location not found")
                         }
                         val nextUrl = resolveLocation(activeUrl, location)
-                        if (nextUrl.isNullOrEmpty()) {
-                            throw IOException("Failed to resolve redirect location")
+                            ?.toHttpUrlOrNull()
+                            ?: throw IOException("Failed to resolve redirect location")
+
+                        if (targetUrl.isHttps && !nextUrl.isHttps) {
+                            throw IOException("HTTPS to HTTP redirect is not allowed")
                         }
-                        val nextScheme = runCatching { URI(Utils.fixIllegalUrl(nextUrl)).scheme?.lowercase() }.getOrNull()
-                        if (nextScheme != "https" && nextScheme != "http") {
-                            throw IOException("Unsupported redirect scheme")
-                        }
-                        SubscriptionFetchStep.Redirect(nextUrl)
+
+                        SubscriptionFetchStep.Redirect(nextUrl.toString())
                     }
 
                     response.isSuccessful -> {
+                        onResponseHeaders?.invoke(response.headers)
                         val userinfoHeader = response.header("Subscription-Userinfo")
                         val body = response.body
                         val text = if (body == null) {

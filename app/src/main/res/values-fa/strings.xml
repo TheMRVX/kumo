@@ -708,4 +708,22 @@
     <string name="kumo_replace_subscription">جایگزینی اشتراک</string>
     <string name="kumo_replace_subscription_hint">با وارد کردن اشتراک جدید، اشتراک فعلی حذف و اشتراک جدید جایگزین می‌شود.</string>
     <string name="kumo_replace_subscription_button">جایگزینی اشتراک</string>
+    <string name="title_pref_auto_remove_invalid_after_test">حذف خودکار کانفیگ‌های نامعتبر بعد از پینگ</string>
+    <string name="summary_pref_auto_remove_invalid_after_test">کانفیگ‌های حذف‌شده قابل بازیابی نیستند.</string>
+    <string name="title_pref_auto_sort_after_test">مرتب‌سازی خودکار بعد از پینگ</string>
+    <string name="summary_pref_auto_sort_after_test">مرتب‌سازی خودکار سرورها بر اساس تأخیر اندازه‌گیری‌شده پس از تست.</string>
+    <string name="title_pref_dns_validate_region">اعتبارسنجی منطقه DNS</string>
+    <string name="summary_pref_dns_validate_region">بررسی منطقه نتایج DNS داخلی و استفاده از DNS راه‌دور در صورت عدم تطابق.</string>
+    <string name="title_dns_parallel_query">پرس‌وجوی موازی DNS</string>
+    <string name="summary_dns_parallel_query">ارسال هم‌زمان درخواست به چند سرور DNS و استفاده از سریع‌ترین پاسخ.</string>
+    <string name="title_dns_serve_stale">استفاده از کش قدیمی DNS</string>
+    <string name="summary_dns_serve_stale">کاهش زمان انتظار DNS با استفاده از کش منقضی‌شده هم‌زمان با دریافت پاسخ جدید.</string>
+    <string name="title_pref_hysteria_port_hopping_interval">بازه تغییر پورت Hysteria (ثانیه یا min-max)</string>
+    <string name="kumo_settings_section_routing_tools">مسیریابی و ابزارها</string>
+    <string name="kumo_settings_section_testing">تست اتصال و پینگ</string>
+    <string name="kumo_settings_section_local_proxy">پروکسی محلی و اشتراک‌گذاری</string>
+    <string name="kumo_settings_invalid_number">لطفاً یک عدد معتبر وارد کنید</string>
+    <string name="kumo_settings_invalid_port">شماره پورت باید بین ۱ تا ۶۵۵۳۵ باشد</string>
+    <string name="kumo_settings_invalid_mtu">مقدار MTU باید بین ۱۲۸۰ تا ۶۵۵۳۵ باشد</string>
+    <string name="kumo_settings_invalid_range">یک عدد مثبت یا بازه min-max وارد کنید</string>
 </resources>
