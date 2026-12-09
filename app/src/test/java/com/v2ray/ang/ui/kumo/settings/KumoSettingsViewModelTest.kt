@@ -198,6 +198,6 @@ class KumoSettingsViewModelTest {
 
         override fun hasCachedRoot(): Boolean = cachedRoot
 
-        override fun refreshRootAccess(): Boolean = rootRefreshResult
+        override suspend fun refreshRootAccess(): Boolean = rootRefreshResult
     }
 }

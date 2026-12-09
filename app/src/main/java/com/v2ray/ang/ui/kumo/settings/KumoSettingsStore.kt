@@ -26,7 +26,7 @@ interface KumoSettingsStore {
     fun applyLanguage(language: Language)
     fun isSystemVpnSettingsAvailable(): Boolean
     fun hasCachedRoot(): Boolean
-    fun refreshRootAccess(): Boolean
+    suspend fun refreshRootAccess(): Boolean
 }
 
 class MmkvKumoSettingsStore(
@@ -62,5 +62,5 @@ class MmkvKumoSettingsStore(
 
     override fun hasCachedRoot(): Boolean = RootManager.cachedRoot()
 
-    override fun refreshRootAccess(): Boolean = RootManager.refresh()
+    override suspend fun refreshRootAccess(): Boolean = RootManager.refresh()
 }
