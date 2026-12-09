@@ -22,8 +22,8 @@ android {
         applicationId = "com.themrvx.kumo"
         minSdk = 24
         targetSdk = 36
-        versionCode = 754
-        versionName = (project.findProperty("kumoVersion") as? String)?.takeIf { it.isNotBlank() } ?: "2.3.16"
+        versionCode = 755
+        versionName = (project.findProperty("kumoVersion") as? String)?.takeIf { it.isNotBlank() } ?: "2.3.17"
 
         val abiFilterList = (properties["ABI_FILTERS"] as? String)?.split(';')
         splits {
