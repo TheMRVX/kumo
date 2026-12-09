@@ -118,7 +118,7 @@ class ServerProxyChainActivity : BaseComponentActivity() {
         }
 
         val invalidMembers = chainMembers.filter { member ->
-            val profile = SettingsManager.getServerViaRemarks(member)
+            val profile = SettingsManager.getProfileEntryViaRemarks(member)?.profile
             profile == null || profile.configType.isComplexType()
         }
 

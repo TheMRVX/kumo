@@ -69,7 +69,7 @@ class SubscriptionImportParserTest {
         val uri = URI("vless://user@example.com:443?flag&token=abc=def==&type=xhttp&=ignored#test")
         val params = VlessFmt.getQueryParam(uri)
 
-        assertEquals("", params["flag"])
+        assertFalse(params.containsKey("flag"))
         assertEquals("abc=def==", params["token"])
         assertEquals("xhttp", params["type"])
         assertFalse(params.containsKey(""))
