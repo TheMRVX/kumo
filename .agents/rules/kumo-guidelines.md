@@ -1,7 +1,7 @@
 # KUMO VPN Specific Guidelines & Invariants
 
 ## 1. Upstream & Repository Boundaries
-- Origin: `TheMRVX/kumo-vpn` (Private repository).
+- Origin: `TheMRVX/kumo` (Private repository).
 - Upstream: `https://github.com/2dust/v2rayNG.git` (tracked on branch `master`).
 - Do not add or merge third-party fork code unless explicitly requested by the user.
 
