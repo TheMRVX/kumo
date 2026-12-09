@@ -204,6 +204,7 @@ class MainRepository(
     ): BatchImportResult = AngConfigManager.importBatchConfigDetailed(server, subscriptionId, updateUI)
 
     override fun removeSubscription(subscriptionId: String) {
+        SubscriptionUpdater.cancelOne(app, subscriptionId)
         MmkvManager.removeSubscription(subscriptionId)
     }
 
@@ -253,6 +254,13 @@ class MainRepository(
 
     override fun setLanguageOnboardingCompleted(completed: Boolean) {
         MmkvManager.encodeSettings(AppConfig.PREF_LANGUAGE_ONBOARDING_COMPLETED, completed)
+    }
+
+    override fun isFirstRunGuideDismissed(): Boolean =
+        MmkvManager.decodeSettingsBool(AppConfig.PREF_FIRST_RUN_GUIDE_DISMISSED, false)
+
+    override fun setFirstRunGuideDismissed(dismissed: Boolean) {
+        MmkvManager.encodeSettings(AppConfig.PREF_FIRST_RUN_GUIDE_DISMISSED, dismissed)
     }
 
     override fun getSavedLanguageCode(): String? =

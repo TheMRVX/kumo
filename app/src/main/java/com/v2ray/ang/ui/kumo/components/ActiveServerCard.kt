@@ -138,12 +138,7 @@ fun PingLatencyBadge(
     pingMillis: Long,
     modifier: Modifier = Modifier
 ) {
-    val dotColor = when {
-        pingMillis < 0L -> KumoColor.PingBad
-        pingMillis < 180L -> KumoColor.PingGood
-        pingMillis < 450L -> KumoColor.PingMedium
-        else -> KumoColor.PingBad
-    }
+    val dotColor = KumoColor.resolvePingColor(pingMillis)
     val textColor = if (pingMillis < 0L) KumoColor.PingBad else KumoColor.TextSecondary
     val label = if (pingMillis > 0L) {
         stringResource(R.string.kumo_ping_ms, pingMillis)

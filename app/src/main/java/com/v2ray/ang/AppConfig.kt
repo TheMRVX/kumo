@@ -59,6 +59,7 @@ object AppConfig {
     const val PREF_LANGUAGE = "pref_language"
     const val PREF_APP_LOCALE_MIGRATED = "pref_app_locale_migrated"
     const val PREF_LANGUAGE_ONBOARDING_COMPLETED = "pref_language_onboarding_completed"
+    const val PREF_FIRST_RUN_GUIDE_DISMISSED = "pref_first_run_guide_dismissed"
     const val PREF_UI_MODE_NIGHT = "pref_ui_mode_night"
     const val PREF_DYNAMIC_COLOR = "pref_dynamic_color"
     const val PREF_IPV6_ENABLED = "pref_ipv6_enabled"

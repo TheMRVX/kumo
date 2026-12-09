@@ -105,11 +105,7 @@ fun TelemetryCapsule(
         is PingSegmentContent.BulkProgress -> KumoColor.StatusTesting
         PingSegmentContent.Placeholder -> KumoColor.TextTertiary
         PingSegmentContent.Unavailable -> KumoColor.PingBad
-        is PingSegmentContent.Latency -> when {
-            pingSegmentContent.millis < 180L -> KumoColor.PingGood
-            pingSegmentContent.millis < 450L -> KumoColor.PingMedium
-            else -> KumoColor.PingBad
-        }
+        is PingSegmentContent.Latency -> KumoColor.resolvePingColor(pingSegmentContent.millis)
     }
 
     val pingDisplay: String? = when (pingSegmentContent) {

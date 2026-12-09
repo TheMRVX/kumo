@@ -226,7 +226,7 @@ object SubscriptionUpdater {
                 )
                 Result.retry()
             } else {
-                LogUtil.e(
+                LogUtil.w(
                     AppConfig.TAG,
                     "SubscriptionUpdater: background update exhausted retries for sub=$subId error=${result.lastError}"
                 )

@@ -81,6 +81,10 @@
         </activity>
 
         <activity
+            android:name=".ui.kumo.KumoSettingsActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".ui.kumo.KumoAdvancedSettingsActivity"
             android:exported="false" />
 

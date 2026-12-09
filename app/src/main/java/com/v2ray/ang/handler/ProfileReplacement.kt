@@ -5,8 +5,9 @@ import com.v2ray.ang.dto.entities.ProfileItem
 internal object ProfileReplacement {
 
     /**
-     * Finds the profile that should become selected after publishing a replacement batch.
-     * The first profile becomes selected when the store has no current selection.
+     * Finds the profile that should preserve selection after publishing a replacement batch.
+     * Returns null when the store has no current selection or when no matching replacement exists,
+     * so no arbitrary default server is auto-selected.
      */
     fun findSelectedReplacement(
         profiles: Map<String, ProfileItem>,
@@ -14,7 +15,7 @@ internal object ProfileReplacement {
         selectedProfile: ProfileItem?,
     ): String? {
         if (profiles.isEmpty()) return null
-        if (currentSelection.isNullOrBlank()) return profiles.keys.first()
+        if (currentSelection.isNullOrBlank()) return null
         if (selectedProfile == null) return null
 
         if (selectedProfile.remarks.isNotBlank()) {
@@ -45,7 +46,7 @@ internal object ProfileReplacement {
             isSameText(candidate.server, selectedProfile.server)
         }?.key?.let { return it }
 
-        return profiles.keys.firstOrNull()
+        return null
     }
 
     /**

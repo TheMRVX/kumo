@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -35,22 +37,28 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.os.ConfigurationCompat
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ServersCache
-import com.v2ray.ang.ui.kumo.components.PingLatencyBadge
+import com.v2ray.ang.ui.kumo.components.formatBidiIsolatedName
+import com.v2ray.ang.ui.kumo.components.formatLtrIsolatedMetric
 import com.v2ray.ang.ui.kumo.modifiers.appleClickable
 import com.v2ray.ang.ui.kumo.modifiers.kumoCard
 import com.v2ray.ang.ui.kumo.theme.KumoBorder
@@ -59,7 +67,9 @@ import com.v2ray.ang.ui.kumo.theme.KumoLayout
 import com.v2ray.ang.ui.kumo.theme.KumoRadius
 import com.v2ray.ang.ui.kumo.theme.KumoSpacing
 import com.v2ray.ang.ui.kumo.theme.LocalReducedMotion
+import com.v2ray.ang.ui.kumo.theme.rememberLocalizedDigits
 import com.v2ray.ang.ui.kumo.theme.tabular
+import java.util.Locale
 
 internal enum class ServerRowTrailingState {
     TESTING,
@@ -128,6 +138,7 @@ fun ServerSelectorSheet(
                     callback()
                 }
             },
+            showServerCountSubtitle = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
@@ -138,8 +149,8 @@ fun ServerSelectorSheet(
 }
 
 /**
- * Reusable server selection workspace used both inside the mobile bottom sheet
- * and as the persistent inline right-hand panel on tablets, foldables, and desktop windows.
+ * Reusable server selection workspace used both inside the persistent mobile pull-up drawer
+ * and as the inline right-hand panel on tablets, foldables, and desktop windows.
  */
 @Composable
 fun ServerSelectorContent(
@@ -153,108 +164,181 @@ fun ServerSelectorContent(
     onSmartConnect: () -> Unit,
     onPingAll: () -> Unit,
     onCancelTesting: () -> Unit,
+    hasActiveSubscription: Boolean = false,
+    isSubscriptionSyncing: Boolean = false,
+    onUpdateServers: (() -> Unit)? = null,
     onAddSubscriptionClick: (() -> Unit)? = null,
+    showServerCountSubtitle: Boolean = true,
     modifier: Modifier = Modifier,
     fillListHeight: Boolean = false
 ) {
     val reducedMotion = LocalReducedMotion.current
+    val showUpdateAction = hasActiveSubscription && onUpdateServers != null
 
     Column(modifier = modifier) {
-        // Header Row: Title, Count, and Ping All / Stop Action
+        // Dedicated full-width title row (never truncated by action buttons)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.kumo_select_server),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = KumoColor.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (servers.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (isTesting && !testProgressText.isNullOrBlank()) {
-                            testProgressText
-                        } else {
-                            stringResource(R.string.kumo_servers_count, servers.size)
-                        },
-                        style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = if (isTesting) KumoColor.StatusTesting else KumoColor.TextTertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            Text(
+                text = stringResource(R.string.kumo_server_list),
+                style = MaterialTheme.typography.titleMedium,
+                color = KumoColor.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
 
-            if (servers.isNotEmpty()) {
+            val trailingMeta = when {
+                isTesting && !testProgressText.isNullOrBlank() -> testProgressText
+                showServerCountSubtitle && servers.isNotEmpty() ->
+                    rememberLocalizedDigits(stringResource(R.string.kumo_servers_count, servers.size))
+                else -> null
+            }
+            if (trailingMeta != null) {
                 Spacer(modifier = Modifier.width(KumoSpacing.sm))
-                Row(
-                    modifier = Modifier
-                        .heightIn(min = KumoLayout.MinTouchTarget)
-                        .testTag("kumo_ping_all_button")
-                        .clip(KumoRadius.controlShape)
-                        .background(
-                            if (isTesting) KumoColor.SelectedSurface else KumoColor.ElevatedSurface,
-                            KumoRadius.controlShape
-                        )
-                        .border(
-                            width = KumoBorder.hairline,
-                            color = if (isTesting) KumoColor.AkatsukiBorderActive else KumoColor.WhiteHairline,
-                            shape = KumoRadius.controlShape
-                        )
-                        .appleClickable(
-                            shape = KumoRadius.controlShape,
-                            role = Role.Button,
-                            onClick = if (isTesting) onCancelTesting else onPingAll
-                        )
-                        .padding(horizontal = KumoSpacing.md, vertical = KumoSpacing.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (isTesting && !reducedMotion) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 1.75.dp,
-                            color = KumoColor.AkatsukiRedVibrant,
-                            trackColor = KumoColor.WhiteHairlineSubtle
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (isTesting) Icons.Default.Close else Icons.Default.Refresh,
-                            contentDescription = null,
-                            tint = KumoColor.AkatsukiRedVibrant,
-                            modifier = Modifier.size(16.dp)
+                Text(
+                    text = trailingMeta,
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = if (isTesting) KumoColor.StatusTesting else KumoColor.TextSecondary,
+                    maxLines = 1
+                )
+            }
+        }
+
+        // Dedicated balanced action row: unified "Update" (Refresh) + distinct "Test Ping" (Speed)
+        if (showUpdateAction || servers.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(KumoSpacing.md))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(KumoSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (hasActiveSubscription && onUpdateServers != null) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = KumoLayout.MinTouchTarget)
+                            .testTag("kumo_drawer_update_servers_button")
+                            .alpha(if (isSubscriptionSyncing) 0.68f else 1f)
+                            .clip(KumoRadius.controlShape)
+                            .background(KumoColor.ElevatedSurface, KumoRadius.controlShape)
+                            .border(
+                                width = KumoBorder.hairline,
+                                color = KumoColor.WhiteHairline,
+                                shape = KumoRadius.controlShape
+                            )
+                            .appleClickable(
+                                enabled = !isSubscriptionSyncing,
+                                shape = KumoRadius.controlShape,
+                                role = Role.Button,
+                                onClickLabel = stringResource(R.string.kumo_update_servers),
+                                onClick = onUpdateServers
+                            )
+                            .padding(horizontal = KumoSpacing.md, vertical = KumoSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        if (isSubscriptionSyncing && !reducedMotion) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(15.dp),
+                                strokeWidth = 1.75.dp,
+                                color = KumoColor.TextPrimary,
+                                trackColor = KumoColor.WhiteHairlineSubtle
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                tint = KumoColor.TextPrimary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.kumo_update_servers_short),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = KumoColor.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = stringResource(
-                            if (isTesting) R.string.kumo_stop_testing else R.string.kumo_ping_all
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = KumoColor.AkatsukiRedVibrant
-                    )
+                }
+
+                if (servers.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = KumoLayout.MinTouchTarget)
+                            .testTag("kumo_ping_all_button")
+                            .clip(KumoRadius.controlShape)
+                            .background(KumoColor.ElevatedSurface, KumoRadius.controlShape)
+                            .border(
+                                width = KumoBorder.hairline,
+                                color = if (isTesting) KumoColor.StatusTesting.copy(alpha = 0.55f) else KumoColor.WhiteHairline,
+                                shape = KumoRadius.controlShape
+                            )
+                            .appleClickable(
+                                shape = KumoRadius.controlShape,
+                                role = Role.Button,
+                                onClick = if (isTesting) onCancelTesting else onPingAll
+                            )
+                            .padding(horizontal = KumoSpacing.md, vertical = KumoSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        if (isTesting && !reducedMotion) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(15.dp),
+                                strokeWidth = 1.75.dp,
+                                color = KumoColor.StatusTesting,
+                                trackColor = KumoColor.WhiteHairlineSubtle
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (isTesting) Icons.Default.Close else Icons.Default.Speed,
+                                contentDescription = null,
+                                tint = if (isTesting) KumoColor.StatusTesting else KumoColor.TextPrimary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(
+                                if (isTesting) R.string.kumo_stop_testing else R.string.kumo_test_ping_action
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isTesting) KumoColor.StatusTesting else KumoColor.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(KumoSpacing.lg))
+        Spacer(modifier = Modifier.height(KumoSpacing.md))
 
-        // Smart Connect Card
+        // Smart Connect Card — restrained monochrome surface (red reserved for primary brand hero)
         val smartEnabled = servers.isNotEmpty()
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
+                .heightIn(min = 60.dp)
                 .testTag("kumo_smart_connect_card")
                 .kumoCard(
                     shape = KumoRadius.surfaceShape,
-                    backgroundColor = if (isSmartConnecting) KumoColor.SelectedSurface else KumoColor.ElevatedSurface,
-                    borderColor = if (smartEnabled) KumoColor.AkatsukiBorderActive else KumoColor.WhiteHairlineSubtle,
-                    borderWidth = KumoBorder.active
+                    backgroundColor = KumoColor.ElevatedSurface,
+                    borderColor = if (isSmartConnecting) {
+                        KumoColor.StatusTesting.copy(alpha = 0.55f)
+                    } else if (smartEnabled) {
+                        KumoColor.WhiteHairlineHover
+                    } else {
+                        KumoColor.WhiteHairlineSubtle
+                    },
+                    borderWidth = KumoBorder.hairline
                 )
                 .semantics(mergeDescendants = true) {}
                 .appleClickable(
@@ -269,28 +353,33 @@ fun ServerSelectorContent(
                         }
                     }
                 )
-                .padding(horizontal = KumoSpacing.lg, vertical = 14.dp),
+                .padding(horizontal = KumoSpacing.lg, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
-                    .background(KumoColor.AkatsukiRedGlow),
+                    .background(KumoColor.SubtleSurface)
+                    .border(KumoBorder.hairline, KumoColor.WhiteHairline, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 if (isSmartConnecting && !reducedMotion) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(16.dp),
                         strokeWidth = 2.dp,
-                        color = KumoColor.AkatsukiRedVibrant,
+                        color = KumoColor.StatusTesting,
                         trackColor = KumoColor.WhiteHairlineSubtle
                     )
                 } else {
                     Icon(
                         imageVector = if (isSmartConnecting) Icons.Default.Close else Icons.Default.FlashOn,
                         contentDescription = null,
-                        tint = KumoColor.AkatsukiRedVibrant,
+                        tint = when {
+                            isSmartConnecting -> KumoColor.StatusTesting
+                            smartEnabled -> KumoColor.TextPrimary
+                            else -> KumoColor.TextTertiary
+                        },
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -301,7 +390,7 @@ fun ServerSelectorContent(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.kumo_smart_connect),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     color = KumoColor.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -322,7 +411,7 @@ fun ServerSelectorContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(KumoSpacing.lg))
+        Spacer(modifier = Modifier.height(KumoSpacing.md))
 
         // Servers List or Actionable Empty State
         if (servers.isEmpty()) {
@@ -403,10 +492,10 @@ fun ServerSelectorContent(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (fillListHeight) Modifier.weight(1f) else Modifier.heightIn(max = 420.dp))
+                    .then(if (fillListHeight) Modifier.weight(1f) else Modifier.heightIn(max = 460.dp))
                     .testTag("kumo_server_list")
                     .kumoCard(shape = KumoRadius.surfaceShape),
-                contentPadding = PaddingValues(vertical = KumoSpacing.xs)
+                contentPadding = PaddingValues(top = KumoSpacing.xs, bottom = KumoSpacing.lg)
             ) {
                 itemsIndexed(servers, key = { _, server -> server.guid }) { index, server ->
                     val isSelected = server.guid == selectedGuid
@@ -433,6 +522,14 @@ fun ServerSelectorContent(
     }
 }
 
+/**
+ * Clean single-selection server row:
+ * - Fixed 54dp height and vertically centered text on both selected and unselected states.
+ * - Fixed 14dp leading status slot (gray dot before testing -> spinner while testing ->
+ *   semantic latency dot after testing) so server names never jump horizontally.
+ * - Selected row shows a thin vertical start accent bar, lighter neutral surface,
+ *   semi-bold primary text, and a bare trailing checkmark (no circle).
+ */
 @Composable
 private fun ServerItemRow(
     guid: String,
@@ -443,6 +540,10 @@ private fun ServerItemRow(
     reducedMotion: Boolean,
     onSelect: () -> Unit
 ) {
+    val configuration = LocalConfiguration.current
+    val activeLocale = remember(configuration) {
+        ConfigurationCompat.getLocales(configuration)[0] ?: Locale.getDefault()
+    }
     val selectedStateText = if (isSelected) stringResource(R.string.kumo_state_selected) else ""
     val testingStateText = if (isTesting) stringResource(R.string.kumo_status_testing) else ""
     val combinedStateDescription = listOf(selectedStateText, testingStateText)
@@ -453,12 +554,18 @@ private fun ServerItemRow(
         pingMillis = pingMillis
     )
 
-    Row(
+    val pingDotColor = if (trailingState == ServerRowTrailingState.LATENCY) {
+        KumoColor.resolvePingColor(pingMillis)
+    } else {
+        null
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .height(54.dp)
             .testTag("kumo_server_row_$guid")
-            .background(if (isSelected) KumoColor.SelectedSurface else Color.Transparent)
+            .background(if (isSelected) KumoColor.ElevatedSurface else Color.Transparent)
             .semantics(mergeDescendants = true) {
                 selected = isSelected
                 if (combinedStateDescription.isNotEmpty()) {
@@ -470,81 +577,116 @@ private fun ServerItemRow(
                 alphaDown = 0.88f,
                 shape = KumoRadius.controlShape,
                 role = Role.RadioButton,
+                onClickLabel = stringResource(R.string.kumo_acc_select_server_row),
                 onClick = onSelect
             )
-            .padding(horizontal = KumoSpacing.lg, vertical = KumoSpacing.md),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        val indicatorColor = when {
-            isSelected -> KumoColor.AkatsukiRedVibrant
-            isTesting -> KumoColor.StatusTesting
-            pingMillis > 0 && pingMillis < 180 -> KumoColor.PingGood
-            pingMillis in 180..449 -> KumoColor.PingMedium
-            pingMillis >= 450 || pingMillis < 0 -> KumoColor.PingBad
-            else -> KumoColor.TextTertiary
+        // Thin vertical start accent bar on the selected row only
+        if (isSelected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(3.dp)
+                    .height(26.dp)
+                    .clip(CircleShape)
+                    .background(KumoColor.TextPrimary)
+            )
         }
 
-        Box(
+        Row(
             modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(indicatorColor)
-        )
+                .fillMaxSize()
+                .align(Alignment.CenterStart)
+                .padding(horizontal = KumoSpacing.lg),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Fixed 14dp leading status slot prevents horizontal text jump when testing begins
+            Box(
+                modifier = Modifier.size(14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                when (trailingState) {
+                    ServerRowTrailingState.TESTING -> {
+                        if (!reducedMotion) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .size(13.dp)
+                                    .testTag("kumo_server_testing_spinner_$guid"),
+                                strokeWidth = 1.75.dp,
+                                color = KumoColor.StatusTesting,
+                                trackColor = KumoColor.WhiteHairlineSubtle
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .testTag("kumo_server_testing_spinner_$guid")
+                                    .clip(CircleShape)
+                                    .background(KumoColor.StatusTesting)
+                            )
+                        }
+                    }
 
-        Spacer(modifier = Modifier.width(KumoSpacing.md))
+                    ServerRowTrailingState.LATENCY -> {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(pingDotColor ?: KumoColor.TextTertiary)
+                        )
+                    }
 
-        Text(
-            text = name,
-            style = if (isSelected) {
-                MaterialTheme.typography.titleSmall
-            } else {
-                MaterialTheme.typography.bodyLarge
-            },
-            color = if (isSelected) KumoColor.TextPrimary else KumoColor.TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-
-        when (trailingState) {
-            ServerRowTrailingState.TESTING -> {
-                Spacer(modifier = Modifier.width(KumoSpacing.sm))
-                if (!reducedMotion) {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .testTag("kumo_server_testing_spinner_$guid"),
-                        strokeWidth = 1.75.dp,
-                        color = KumoColor.StatusTesting,
-                        trackColor = KumoColor.WhiteHairlineSubtle
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .testTag("kumo_server_testing_spinner_$guid")
-                            .clip(CircleShape)
-                            .background(KumoColor.StatusTesting)
-                    )
+                    ServerRowTrailingState.NONE -> {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(KumoColor.TextTertiary.copy(alpha = 0.42f))
+                        )
+                    }
                 }
             }
 
-            ServerRowTrailingState.LATENCY -> {
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Text(
+                text = formatBidiIsolatedName(name),
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                ),
+                color = if (isSelected) KumoColor.TextPrimary else KumoColor.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
+            if (trailingState == ServerRowTrailingState.LATENCY && pingDotColor != null) {
                 Spacer(modifier = Modifier.width(KumoSpacing.sm))
-                PingLatencyBadge(pingMillis = pingMillis)
+                val pingText = if (pingMillis < 0L) {
+                    stringResource(R.string.kumo_ping_unavailable)
+                } else {
+                    formatLtrIsolatedMetric(
+                        stringResource(R.string.kumo_ping_ms, pingMillis),
+                        activeLocale
+                    )
+                }
+                Text(
+                    text = pingText,
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = pingDotColor,
+                    maxLines = 1
+                )
             }
 
-            ServerRowTrailingState.NONE -> Unit
-        }
-
-        if (isSelected) {
-            Spacer(modifier = Modifier.width(KumoSpacing.sm))
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = null,
-                tint = KumoColor.AkatsukiRedVibrant,
-                modifier = Modifier.size(18.dp)
-            )
+            if (isSelected) {
+                Spacer(modifier = Modifier.width(KumoSpacing.sm))
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = KumoColor.TextPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }

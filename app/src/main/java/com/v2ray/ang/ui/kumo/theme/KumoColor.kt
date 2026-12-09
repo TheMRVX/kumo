@@ -44,6 +44,19 @@ object KumoColor {
     val StatusTesting = PingMedium
     val ErrorSurface = Color(0xFF2A1215)
     val ErrorBorder = Color(0x99FF5449)
+
+    /**
+     * Resolves semantic latency color:
+     * - `<= 350 ms` -> green ([PingGood])
+     * - `351..650 ms` -> amber/yellow ([PingMedium])
+     * - `> 650 ms` or `< 0` (timeout/unreachable) -> red ([PingBad])
+     */
+    fun resolvePingColor(pingMillis: Long): Color = when {
+        pingMillis < 0L -> PingBad
+        pingMillis <= 350L -> PingGood
+        pingMillis <= 650L -> PingMedium
+        else -> PingBad
+    }
 }
 
 object KumoSpacing {

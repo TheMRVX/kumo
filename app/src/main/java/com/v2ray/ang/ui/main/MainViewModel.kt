@@ -151,6 +151,23 @@ internal fun shouldShowFirstLaunchLanguagePicker(
     return savedLanguageCode.isNullOrBlank() || savedLanguageCode == Language.AUTO.code
 }
 
+internal fun shouldShowFirstRunGuide(guideDismissed: Boolean): Boolean = !guideDismissed
+
+/**
+ * Returns the IDs of all URL-backed subscriptions that should be removed to enforce
+ * single-subscription mode, optionally preserving [keepSubscriptionId].
+ */
+internal fun findSupersededSubscriptionIds(
+    subscriptions: List<SubscriptionCache>,
+    keepSubscriptionId: String?
+): List<String> = subscriptions
+    .asSequence()
+    .filter { it.guid.isNotEmpty() && it.subscription.url.isNotBlank() }
+    .map { it.guid }
+    .filter { it != keepSubscriptionId }
+    .distinct()
+    .toList()
+
 /**
  * Selects the reachable server with the lowest positive measured latency from the fresh results
  * recorded during the current Smart Connect test batch, ignoring any previously cached delays.
@@ -215,6 +232,9 @@ class MainViewModel(
             requiresLanguageSelection = shouldShowFirstLaunchLanguagePicker(
                 onboardingCompleted = dataSource.isLanguageOnboardingCompleted(),
                 savedLanguageCode = dataSource.getSavedLanguageCode()
+            ),
+            showFirstRunGuide = shouldShowFirstRunGuide(
+                guideDismissed = dataSource.isFirstRunGuideDismissed()
             )
         )
     )
@@ -339,8 +359,11 @@ class MainViewModel(
                 clearConnectionVerificationIfMatches(event.requestId)
                 if (event.result.delayMillis < 0L) {
                     _connectedSinceElapsedMs.value = null
-                } else if (wasVerifyingConnection || _connectedSinceElapsedMs.value == null) {
-                    _connectedSinceElapsedMs.value = clockMillis()
+                } else {
+                    if (wasVerifyingConnection || _connectedSinceElapsedMs.value == null) {
+                        _connectedSinceElapsedMs.value = clockMillis()
+                    }
+                    dismissFirstRunGuide()
                 }
                 _uiState.update { state ->
                     val updatedTestingGuids = if (testRequests.isTesting) {
@@ -524,6 +547,8 @@ class MainViewModel(
             is MainAction.RemoveSubscription -> removeSubscription(action.subscriptionId)
             is MainAction.CompleteLanguageOnboarding -> applyLanguageSelection(action.languageCode)
             is MainAction.ChangeLanguage -> applyLanguageSelection(action.languageCode)
+            MainAction.DismissFirstRunGuide -> dismissFirstRunGuide()
+            MainAction.MarkFirstRunGuideSeen -> markFirstRunGuideSeen()
             MainAction.LocateHandled -> consumeLocateTarget()
             is MainAction.ShareQRCode -> {
                 val bitmap = dataSource.share2QRCode(action.guid)
@@ -549,6 +574,17 @@ class MainViewModel(
                 // Handled by Activity via its onAction lambda
             }
         }
+    }
+
+    private fun dismissFirstRunGuide() {
+        if (!uiState.value.showFirstRunGuide) return
+        dataSource.setFirstRunGuideDismissed(true)
+        _uiState.update { it.copy(showFirstRunGuide = false) }
+    }
+
+    private fun markFirstRunGuideSeen() {
+        if (uiState.value.requiresLanguageSelection) return
+        dataSource.setFirstRunGuideDismissed(true)
     }
 
     private fun applyLanguageSelection(languageCode: String) {
@@ -702,7 +738,8 @@ class MainViewModel(
                     GroupMapItem(id = it.guid, remarks = it.subscription.remarks)
                 }
                 val selectedGroup = resolveSelectedGroup(groups)
-                val activeSubscription = resolveActiveSubscription(rawSubscriptions, selectedGroup)
+                val subscriptionModels = resolveSubscriptions(rawSubscriptions)
+                val activeSubscription = resolveActiveSubscription(subscriptionModels, selectedGroup)
                 val validIds = groups.mapTo(HashSet()) { it.id }
                 groupUiFlows.keys.removeAll { it !in validIds }
                 groupServerFlows.keys.removeAll { it !in validIds }
@@ -714,6 +751,7 @@ class MainViewModel(
                         selectedGroupId = selectedGroup,
                         selectedGuid = dataSource.getSelectServer(),
                         activeSubscription = activeSubscription,
+                        subscriptions = subscriptionModels,
                     )
                 }
                 groups.forEach { mutableServerGroupState(it.id) }
@@ -756,20 +794,30 @@ class MainViewModel(
         }.also { setupGroupJob = it }
     }
 
+    private fun resolveSubscriptions(
+        subscriptions: List<SubscriptionCache>
+    ): List<ActiveSubscriptionUiModel> = subscriptions
+        .filter { it.guid.isNotEmpty() && it.subscription.url.isNotBlank() }
+        .map { item ->
+            ActiveSubscriptionUiModel(
+                id = item.guid,
+                remarks = item.subscription.remarks.ifBlank { item.subscription.url },
+                url = item.subscription.url,
+                serverCount = dataSource.getServerGuidList(item.guid).size,
+                lastUpdatedMillis = item.subscription.lastUpdated,
+                uploadBytes = item.subscription.uploadBytes,
+                downloadBytes = item.subscription.downloadBytes,
+                totalBytes = item.subscription.totalBytes,
+                expireEpochSeconds = item.subscription.expireEpochSeconds
+            )
+        }
+
     private fun resolveActiveSubscription(
-        subscriptions: List<SubscriptionCache>,
+        subscriptions: List<ActiveSubscriptionUiModel>,
         selectedGroupId: String
     ): ActiveSubscriptionUiModel? {
-        val realSubs = subscriptions.filter { it.guid.isNotEmpty() && it.subscription.url.isNotBlank() }
-        if (realSubs.isEmpty()) return null
-        val target = realSubs.firstOrNull { it.guid == selectedGroupId } ?: realSubs.last()
-        return ActiveSubscriptionUiModel(
-            id = target.guid,
-            remarks = target.subscription.remarks.ifBlank { target.subscription.url },
-            url = target.subscription.url,
-            serverCount = dataSource.getServerGuidList(target.guid).size,
-            lastUpdatedMillis = target.subscription.lastUpdated
-        )
+        if (subscriptions.isEmpty()) return null
+        return subscriptions.firstOrNull { it.id == selectedGroupId } ?: subscriptions.last()
     }
 
     // ---------- Business actions (coroutine-based) ----------
@@ -785,20 +833,35 @@ class MainViewModel(
                             uiState.value.selectedGroupId,
                             true
                         )
-                        result.matchedSubscriptionId?.let { matchedSubId ->
-                            dataSource.setSelectedSubscriptionId(matchedSubId)
-                            _uiState.update { it.copy(selectedGroupId = matchedSubId) }
+                        val matchedSubId = result.matchedSubscriptionId
+                        var replacedPreviousSubscription = false
+                        if (matchedSubId != null && result.subscriptionConfigCount > 0) {
+                            val supersededIds = findSupersededSubscriptionIds(
+                                subscriptions = dataSource.getSubscriptions(),
+                                keepSubscriptionId = matchedSubId
+                            )
+                            supersededIds.forEach { oldSubId ->
+                                dataSource.removeSubscription(oldSubId)
+                            }
+                            replacedPreviousSubscription = supersededIds.isNotEmpty()
+                            if (replacedPreviousSubscription) {
+                                cacheMutex.withLock { groupDataCache.clear() }
+                            }
                         }
-                        if (result.isSuccess || result.matchedSubscriptionId != null) {
+                        matchedSubId?.let { subId ->
+                            dataSource.setSelectedSubscriptionId(subId)
+                            _uiState.update { it.copy(selectedGroupId = subId) }
+                        }
+                        if (result.isSuccess || matchedSubId != null) {
                             setupGroupTab(forceRefresh = true).join()
                             refreshSelectedGuid()
                         }
                         when {
                             result.subscriptionConfigCount > 0 -> {
-                                val resId = if (result.refreshedExisting) {
-                                    R.string.kumo_subscription_refreshed_count
-                                } else {
-                                    R.string.kumo_subscription_synced_count
+                                val resId = when {
+                                    replacedPreviousSubscription -> R.string.kumo_subscription_replaced_count
+                                    result.refreshedExisting -> R.string.kumo_subscription_refreshed_count
+                                    else -> R.string.kumo_subscription_synced_count
                                 }
                                 toastSuccess(dataSource.getString(resId, result.subscriptionConfigCount))
                             }
@@ -979,7 +1042,18 @@ class MainViewModel(
             subscriptionSyncMutex.withLock {
                 try {
                     withContext(ioDispatcher) {
-                        dataSource.removeSubscription(subscriptionId)
+                        val idsToRemove = buildList {
+                            add(subscriptionId)
+                            addAll(
+                                findSupersededSubscriptionIds(
+                                    subscriptions = dataSource.getSubscriptions(),
+                                    keepSubscriptionId = null
+                                )
+                            )
+                        }.distinct()
+                        idsToRemove.forEach { id ->
+                            dataSource.removeSubscription(id)
+                        }
                         cacheMutex.withLock { groupDataCache.clear() }
                         setupGroupTab(forceRefresh = true).join()
                         refreshSelectedGuid()
@@ -1137,7 +1211,13 @@ class MainViewModel(
         mutableServerGroupState(id)
         if (uiState.value.selectedGroupId != id) {
             dataSource.setSelectedSubscriptionId(id)
-            _uiState.update { it.copy(selectedGroupId = id) }
+            _uiState.update { state ->
+                state.copy(
+                    selectedGroupId = id,
+                    activeSubscription = state.subscriptions.firstOrNull { it.id == id }
+                        ?: state.activeSubscription
+                )
+            }
         }
         selectedGroupLoadJob?.cancel()
         selectedGroupLoadJob = viewModelScope.launch(ioDispatcher) {

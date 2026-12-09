@@ -528,4 +528,25 @@ class HttpUtilTest {
         assertEquals(2, attempts)
         assertTrue(HttpUtil.shouldPreferTls12(HttpUtil.TlsFallbackCacheKey("xn--fsqu00a.xn--0zwm56d", 443, isProxied = false)))
     }
+
+    @Test
+    fun testGetUrlContentWithUserAgentAndMetadata_capturesSubscriptionUserinfoHeader() {
+        val expectedHeader = "upload=1024; download=2048; total=53687091200; expire=1790000000"
+        HttpUtil.attemptExecutor = { _, req, _ ->
+            Response.Builder()
+                .request(req)
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .header("subscription-userinfo", expectedHeader)
+                .body("vless://uuid@example.com:443#Node1".toResponseBody("text/plain".toMediaType()))
+                .build()
+        }
+
+        val response = HttpUtil.getUrlContentWithUserAgentAndMetadata(
+            UrlContentRequest(url = "https://example.com/sub", timeout = 15_000)
+        )
+        assertEquals("vless://uuid@example.com:443#Node1", response.body)
+        assertEquals(expectedHeader, response.subscriptionUserinfo)
+    }
 }

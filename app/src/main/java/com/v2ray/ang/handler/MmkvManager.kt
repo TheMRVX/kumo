@@ -285,12 +285,6 @@ object MmkvManager {
                     persistServerList(serverList, subId),
                     "Failed to publish profile index",
                 )
-                if (getSelectServer().isNullOrBlank()) {
-                    requireStorageWrite(
-                        mainStorage.encode(KEY_SELECTED_SERVER, key),
-                        "Failed to update selected profile",
-                    )
-                }
             }
         }
 
@@ -364,11 +358,13 @@ object MmkvManager {
                 persistServerList(serverList, subscriptionId),
                 "Failed to publish profile index",
             )
-            replacementSelection?.let { guid ->
+            if (replacementSelection != null) {
                 requireStorageWrite(
-                    mainStorage.encode(KEY_SELECTED_SERVER, guid),
+                    mainStorage.encode(KEY_SELECTED_SERVER, replacementSelection),
                     "Failed to update selected profile",
                 )
+            } else if (!append && previousSelection != null && previousSelection in replacedServers && previousSelection !in serverList) {
+                mainStorage.remove(KEY_SELECTED_SERVER)
             }
             if (replacedServers.isEmpty()) return@withProfileIndexLock
 

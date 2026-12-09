@@ -36,7 +36,11 @@ data class ActiveSubscriptionUiModel(
     val remarks: String,
     val url: String,
     val serverCount: Int,
-    val lastUpdatedMillis: Long
+    val lastUpdatedMillis: Long,
+    val uploadBytes: Long? = null,
+    val downloadBytes: Long? = null,
+    val totalBytes: Long? = null,
+    val expireEpochSeconds: Long? = null
 )
 
 /**
@@ -54,11 +58,13 @@ data class MainUiState(
     val doubleColumnDisplay: Boolean = false,
     val shareQRCodeBitmap: android.graphics.Bitmap? = null,
     val activeSubscription: ActiveSubscriptionUiModel? = null,
+    val subscriptions: List<ActiveSubscriptionUiModel> = emptyList(),
     val isSubscriptionSyncing: Boolean = false,
     val isSmartConnecting: Boolean = false,
     val isInitialServersLoaded: Boolean = false,
     val testingServerGuids: Set<String> = emptySet(),
-    val requiresLanguageSelection: Boolean = false
+    val requiresLanguageSelection: Boolean = false,
+    val showFirstRunGuide: Boolean = false
 )
 
 /**
@@ -112,6 +118,8 @@ sealed interface MainAction {
     data class RemoveSubscription(val subscriptionId: String) : MainAction
     data class CompleteLanguageOnboarding(val languageCode: String) : MainAction
     data class ChangeLanguage(val languageCode: String) : MainAction
+    data object DismissFirstRunGuide : MainAction
+    data object MarkFirstRunGuideSeen : MainAction
 
     data object LocateHandled : MainAction
 }

@@ -76,6 +76,8 @@ interface MainDataSource : Closeable {
 
     fun isLanguageOnboardingCompleted(): Boolean
     fun setLanguageOnboardingCompleted(completed: Boolean)
+    fun isFirstRunGuideDismissed(): Boolean
+    fun setFirstRunGuideDismissed(dismissed: Boolean)
     fun getSavedLanguageCode(): String?
     fun setApplicationLanguage(languageCode: String)
 }

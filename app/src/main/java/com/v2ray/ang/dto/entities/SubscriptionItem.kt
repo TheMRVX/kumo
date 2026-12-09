@@ -16,5 +16,9 @@ data class SubscriptionItem(
     var allowInsecureUrl: Boolean = false,
     var userAgent: String? = null,
     var requestHeaders: String? = null,
+    var uploadBytes: Long? = null,
+    var downloadBytes: Long? = null,
+    var totalBytes: Long? = null,
+    var expireEpochSeconds: Long? = null,
 )
 

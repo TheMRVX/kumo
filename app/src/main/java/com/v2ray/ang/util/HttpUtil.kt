@@ -96,9 +96,17 @@ object HttpUtil {
         }
     }
 
+    data class SubscriptionFetchResponse(
+        val body: String,
+        val subscriptionUserinfo: String? = null
+    )
+
     private sealed interface SubscriptionFetchStep {
         data class Redirect(val nextUrl: String) : SubscriptionFetchStep
-        data class Complete(val body: String) : SubscriptionFetchStep
+        data class Complete(
+            val body: String,
+            val subscriptionUserinfo: String?
+        ) : SubscriptionFetchStep
     }
 
     private val tlsFallbackCache = object : LinkedHashMap<TlsFallbackCacheKey, Long>(16, 0.75f, true) {
@@ -322,7 +330,14 @@ object HttpUtil {
      * @throws IOException If an I/O error occurs.
      */
     @Throws(IOException::class)
-    fun getUrlContentWithUserAgent(request: UrlContentRequest): String {
+    fun getUrlContentWithUserAgent(request: UrlContentRequest): String =
+        getUrlContentWithUserAgentAndMetadata(request).body
+
+    /**
+     * Retrieves subscription body content along with optional `Subscription-Userinfo` header metadata.
+     */
+    @Throws(IOException::class)
+    fun getUrlContentWithUserAgentAndMetadata(request: UrlContentRequest): SubscriptionFetchResponse {
         var currentUrl = request.url?.trim()
         var redirects = 0
         val maxRedirects = 5
@@ -388,13 +403,14 @@ object HttpUtil {
                     }
 
                     response.isSuccessful -> {
+                        val userinfoHeader = response.header("Subscription-Userinfo")
                         val body = response.body
                         val text = if (body == null) {
                             ""
                         } else {
                             readBoundedResponseBody(body.byteStream(), MAX_SUBSCRIPTION_BODY_BYTES)
                         }
-                        SubscriptionFetchStep.Complete(text)
+                        SubscriptionFetchStep.Complete(text, userinfoHeader)
                     }
 
                     else -> {
@@ -409,7 +425,10 @@ object HttpUtil {
                     continue
                 }
 
-                is SubscriptionFetchStep.Complete -> return stepResult.body
+                is SubscriptionFetchStep.Complete -> return SubscriptionFetchResponse(
+                    body = stepResult.body,
+                    subscriptionUserinfo = stepResult.subscriptionUserinfo
+                )
             }
         }
         throw IOException("Too many redirects")

@@ -237,17 +237,26 @@ object AngConfigManager {
                 var combinedUpdate = SubscriptionUpdateResult()
                 var lastSubId: String? = null
                 subParse.subscriptions.forEach { entry ->
-                    lastSubId = entry.guid
                     val subItem = MmkvManager.decodeSubscription(entry.guid)
                     if (subItem != null) {
-                        combinedUpdate += updateConfigViaSub(SubscriptionCache(entry.guid, subItem))
-                        SubscriptionUpdater.syncOne(subId = entry.guid)
+                        val entryUpdate = updateConfigViaSub(SubscriptionCache(entry.guid, subItem))
+                        combinedUpdate += entryUpdate
+                        if (entryUpdate.successCount > 0) {
+                            lastSubId = entry.guid
+                            SubscriptionUpdater.syncOne(subId = entry.guid)
+                        } else if (!entry.existed) {
+                            // Roll back failed newly-created subscriptions so a broken URL
+                            // (e.g. HTTP 404) is not saved or retried in the background.
+                            SubscriptionUpdater.cancelOne(subId = entry.guid)
+                            MmkvManager.removeSubscription(entry.guid)
+                        } else {
+                            lastSubId = entry.guid
+                        }
                     }
                 }
                 val allExisted = subParse.subscriptions.all { it.existed }
 
                 if (combinedUpdate.configCount > 0 && lastSubId != null) {
-                    ensureSelectedServerExists(lastSubId)
                     return BatchImportResult(
                         directConfigCount = directCount,
                         subscriptionCount = subParse.subscriptions.size,
@@ -282,7 +291,6 @@ object AngConfigManager {
             }
 
             if (directCount > 0) {
-                ensureSelectedServerExists(subid)
                 return BatchImportResult(
                     directConfigCount = directCount,
                     error = SubscriptionImportError.NONE
@@ -302,18 +310,6 @@ object AngConfigManager {
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to import batch config", e)
             BatchImportResult(error = SubscriptionImportError.INVALID_INPUT)
-        }
-    }
-
-    private fun ensureSelectedServerExists(preferredGroupId: String) {
-        val currentGuid = MmkvManager.getSelectServer()
-        if (!currentGuid.isNullOrBlank() && MmkvManager.decodeServerConfig(currentGuid) != null) {
-            return
-        }
-        val firstGuid = MmkvManager.decodeServerList(preferredGroupId).firstOrNull()
-            ?: MmkvManager.decodeAllServerList().firstOrNull()
-        if (!firstGuid.isNullOrBlank()) {
-            MmkvManager.setSelectServer(firstGuid)
         }
     }
 
@@ -621,9 +617,9 @@ object AngConfigManager {
             val proxyPassword = SettingsManager.getSocksPassword()
 
             val httpPort = SettingsManager.getHttpPort()
-            var configText = if (HttpUtil.isLocalProxyAvailable(httpPort)) {
+            var fetchResponse = if (HttpUtil.isLocalProxyAvailable(httpPort)) {
                 try {
-                    HttpUtil.getUrlContentWithUserAgent(
+                    HttpUtil.getUrlContentWithUserAgentAndMetadata(
                         UrlContentRequest(
                             url = url,
                             userAgent = userAgent,
@@ -640,33 +636,39 @@ object AngConfigManager {
                         "Update subscription: proxy request failed for sub=${it.guid}, falling back to direct",
                         e
                     )
-                    ""
+                    null
                 }
             } else {
                 LogUtil.i(
                     AppConfig.TAG,
                     "Update subscription: local proxy unavailable on port=$httpPort for sub=${it.guid}, using direct connection"
                 )
-                ""
+                null
             }
-            if (configText.isEmpty()) {
-                configText = try {
-                    HttpUtil.getUrlContentWithUserAgent(
+            if (fetchResponse == null || fetchResponse.body.isEmpty()) {
+                fetchResponse = try {
+                    HttpUtil.getUrlContentWithUserAgentAndMetadata(
                         UrlContentRequest(
                             url = url,
                             userAgent = userAgent,
                             requestHeaders = requestHeaders
                         )
                     )
-                } catch (e: Exception) {
-                    LogUtil.e(
+                } catch (e: java.io.IOException) {
+                    LogUtil.w(
                         AppConfig.TAG,
-                        "Update subscription: direct fetch failed for sub=${it.guid}",
-                        e
+                        "Update subscription: direct fetch failed for sub=${it.guid} (${e.message})"
                     )
-                    ""
+                    null
+                } catch (e: Exception) {
+                    LogUtil.w(
+                        AppConfig.TAG,
+                        "Update subscription: direct fetch failed for sub=${it.guid} (${e.javaClass.simpleName})"
+                    )
+                    null
                 }
             }
+            val configText = fetchResponse?.body.orEmpty()
             if (configText.isEmpty()) {
                 return SubscriptionUpdateResult(
                     failureCount = 1,
@@ -676,6 +678,14 @@ object AngConfigManager {
 
             val count = parseConfigViaSub(configText, it.guid, false)
             if (count > 0) {
+                com.v2ray.ang.util.SubscriptionUserinfoParser
+                    .parse(fetchResponse?.subscriptionUserinfo)
+                    ?.let { userinfo ->
+                        it.subscription.uploadBytes = userinfo.uploadBytes
+                        it.subscription.downloadBytes = userinfo.downloadBytes
+                        it.subscription.totalBytes = userinfo.totalBytes
+                        it.subscription.expireEpochSeconds = userinfo.expireEpochSeconds
+                    }
                 it.subscription.lastUpdated = System.currentTimeMillis()
                 MmkvManager.encodeSubscription(it.guid, it.subscription)
                 LogUtil.i(AppConfig.TAG, "Subscription updated: sub=${it.guid}, count=$count")

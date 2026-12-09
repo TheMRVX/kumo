@@ -62,7 +62,7 @@ class ProfileReplacementTest {
     }
 
     @Test
-    fun `falls back to the first replacement profile`() {
+    fun `returns null when no replacement profile matches previous selection`() {
         val profiles = linkedMapOf(
             "first" to profile(server = "first"),
             "second" to profile(server = "second"),
@@ -74,11 +74,11 @@ class ProfileReplacementTest {
             selectedProfile = profile(server = "unmatched"),
         )
 
-        assertEquals("first", result)
+        assertNull(result)
     }
 
     @Test
-    fun `selects the first profile when there is no current selection`() {
+    fun `does not auto-select a default profile when there is no current selection`() {
         val result = ProfileReplacement.findSelectedReplacement(
             profiles = linkedMapOf(
                 "first" to profile(server = "first"),
@@ -88,7 +88,7 @@ class ProfileReplacementTest {
             selectedProfile = null,
         )
 
-        assertEquals("first", result)
+        assertNull(result)
     }
 
     @Test

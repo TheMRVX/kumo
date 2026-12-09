@@ -383,6 +383,20 @@ fun rememberLocalizedProgressText(progressText: String?): String? {
     }
 }
 
+/**
+ * Localizes ASCII digits (`0`-`9`) to Persian digits (`۰`-`۹`) in Persian mode while keeping
+ * Latin digits in English mode, ensuring a single consistent digit system across metrics.
+ */
+@Composable
+fun rememberLocalizedDigits(text: String): String {
+    if (text.isEmpty()) return text
+    val configuration = LocalConfiguration.current
+    return remember(text, configuration) {
+        val locale = ConfigurationCompat.getLocales(configuration)[0] ?: java.util.Locale.getDefault()
+        localizeDigitsForLocale(text, locale)
+    }
+}
+
 @Composable
 fun rememberKumoTypography(isPersian: Boolean = rememberIsPersianLocale()): Typography {
     if (!isPersian) return EnglishKumoTypography
