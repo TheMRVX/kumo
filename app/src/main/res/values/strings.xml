@@ -708,10 +708,6 @@
     <string name="kumo_replace_subscription">Replace Subscription</string>
     <string name="kumo_replace_subscription_hint">Entering a new subscription removes and replaces the current one.</string>
     <string name="kumo_replace_subscription_button">Replace Subscription</string>
-    <string name="title_pref_auto_remove_invalid_after_test">Auto delete invalid config after testing</string>
-    <string name="summary_pref_auto_remove_invalid_after_test">Deleted config cannot be recovered.</string>
-    <string name="title_pref_auto_sort_after_test">Auto sort after testing</string>
-    <string name="summary_pref_auto_sort_after_test">Sort servers automatically by measured latency after testing.</string>
     <string name="title_pref_dns_validate_region">Validate Region</string>
     <string name="summary_pref_dns_validate_region">Check the region of local DNS results and fall back to remote DNS on mismatch.</string>
     <string name="title_dns_parallel_query">DNS Parallel Query</string>

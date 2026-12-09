@@ -708,10 +708,6 @@
     <string name="kumo_replace_subscription">جایگزینی اشتراک</string>
     <string name="kumo_replace_subscription_hint">با وارد کردن اشتراک جدید، اشتراک فعلی حذف و اشتراک جدید جایگزین می‌شود.</string>
     <string name="kumo_replace_subscription_button">جایگزینی اشتراک</string>
-    <string name="title_pref_auto_remove_invalid_after_test">حذف خودکار کانفیگ‌های نامعتبر بعد از پینگ</string>
-    <string name="summary_pref_auto_remove_invalid_after_test">کانفیگ‌های حذف‌شده قابل بازیابی نیستند.</string>
-    <string name="title_pref_auto_sort_after_test">مرتب‌سازی خودکار بعد از پینگ</string>
-    <string name="summary_pref_auto_sort_after_test">مرتب‌سازی خودکار سرورها بر اساس تأخیر اندازه‌گیری‌شده پس از تست.</string>
     <string name="title_pref_dns_validate_region">اعتبارسنجی منطقه DNS</string>
     <string name="summary_pref_dns_validate_region">بررسی منطقه نتایج DNS داخلی و استفاده از DNS راه‌دور در صورت عدم تطابق.</string>
     <string name="title_dns_parallel_query">پرس‌وجوی موازی DNS</string>
