@@ -1,72 +1,78 @@
 # KUMO VPN
 
-A modern Android proxy and VPN client built on Kotlin and Jetpack Compose, powered by [Xray-core](https://github.com/XTLS/Xray-core) (via [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite)) and `hev-socks5-tunnel`.
+A modern, dark-first Android VPN and proxy client built with Kotlin and Jetpack Compose, powered by [Xray-core](https://github.com/XTLS/Xray-core) and `hev-socks5-tunnel`.
 
-**KUMO VPN** (`com.themrvx.kumo`) is a consumer-focused fork of [2dust/v2rayNG](https://github.com/2dust/v2rayNG) (`upstream/master`), pairing v2rayNG's proven multi-protocol VPN, proxy-only, and root-mode engine with a redesigned OLED dark UI shell (`ui/kumo`) and strict bilingual English (`en`) & Persian (`fa`) support.
-
-[![API](https://img.shields.io/badge/API-24%2B-yellow.svg?style=flat)](https://developer.android.com/about/versions/nougat)
+[![API](https://img.shields.io/badge/Android-API%2024%2B-yellow.svg?style=flat)](https://developer.android.com/about/versions/nougat)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4.20-blue.svg)](https://kotlinlang.org)
+[![UI](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4.svg)](https://developer.android.com/compose)
+[![Languages](https://img.shields.io/badge/Languages-EN%20%7C%20FA-crimson.svg)](#localization)
 [![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
-[![Upstream](https://img.shields.io/badge/Upstream-2dust%2Fv2rayNG-informational.svg)](https://github.com/2dust/v2rayNG)
 
 ---
 
-## Highlights
+## Key Features
 
-- **Modern KUMO UI Shell (`ui/kumo`)**: OLED obsidian dark theme with the Akatsuki Cloud hero connection toggle, live Telemetry Capsule (latency, connection status, encryption posture), compact pull-up / expanded two-column server selector, Smart Connect (fresh fastest-server selection), and streamlined single-subscription management.
-- **Strict Bilingual Localization (EN & FA)**: First-class English (`en`) and Persian (`fa`) UX with bilingual typography, RTL/bidi-safe metric isolation, and automated 1:1 string key parity verification.
-- **Full Upstream Core Compatibility**: Retains VPN (`CoreVpnService` + `hev-socks5-tunnel` JNI), proxy-only (`CoreProxyOnlyService`), and root transparent proxy (`CoreRootService` + `libhevsockstun.so` + `iptables`/`ip6tables`) modes, per-app split tunneling, Bypass Iran / custom Xray routing rulesets, WebDAV & local ZIP backups, and multi-protocol support (VMess, VLESS, Trojan, Shadowsocks, Hysteria2, WireGuard, SOCKS, HTTP, Policy Groups, Proxy Chains, Custom JSON).
+- **KUMO Design System (`ui/kumo`)**: OLED obsidian dark theme featuring the interactive Akatsuki Cloud hero toggle, live Telemetry Capsule (latency, tunnel state, encryption posture), adaptive compact pull-up drawer and expanded two-column server selector, Smart Connect (fresh fastest-server selection), streamlined single-subscription management, and dedicated KUMO settings (`ui/kumo/settings`).
+- **Multi-Protocol Networking**: Supports VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, MASQUE, SOCKS, HTTP, Policy Groups, Proxy Chains, Custom Outbound, and Custom JSON configurations.
+- **Flexible Run Modes**: Full Android VPN mode (`CoreVpnService` + `hev-socks5-tunnel`), local Proxy-Only mode (`CoreProxyOnlyService`), and Root Transparent Proxy mode (`CoreRootService` + standalone `libhevsockstun.so` + `iptables`/`ip6tables`), including optional tethered LAN sharing.
+- **Smart Routing & Split Tunneling**: Per-app proxy/bypass rules, one-tap Bypass Iran routing, custom domain/IP/process routing rulesets, and customizable GeoIP/Geosite data files.
+- **Backup & Diagnostics**: Local ZIP export/import via Storage Access Framework, WebDAV cloud backup/restore, real-time connection latency testing, QR code import/export, and in-app logcat inspection.
 
 ---
 
-## Upstream Attribution & Synchronization
+## Localization
 
-- **Upstream Repository**: [https://github.com/2dust/v2rayNG](https://github.com/2dust/v2rayNG) (tracked on `upstream/master`)
-- **Changelog & Merge Conflict Policy**: See [CHANGELOG.md](./CHANGELOG.md) for the upstream synchronization workflow and mandatory conflict-resolution rules (keeping `app_name = "KUMO VPN"`, `KumoMainActivity` as the sole launcher, strict `en`/`fa` localization, and excluding removed locales/presets).
-- **Project Invariants**: Automatically enforced in CI by [verify_invariants.py](./.github/scripts/verify_invariants.py).
+KUMO VPN provides native bilingual support strictly for **English (`en`)** and **Persian (`fa`)**, featuring:
+- Bilingual typography (`Outfit` / `Plus Jakarta Sans` + `Mahoor` fallback) and locale-aware digit formatting.
+- RTL and bidi-safe isolation for server names, URLs, and telemetry metrics.
+- Automated 1:1 string key parity enforcement across `values/strings.xml` and `values-fa/strings.xml` via [verify_invariants.py](./.github/scripts/verify_invariants.py).
 
 ---
 
 ## GeoIP & Geosite Assets
 
-- Custom or updated `geoip.dat` and `geosite.dat` files are stored in the app's external files directory:
-  - Play Store build: `Android/data/com.themrvx.kumo/files/assets`
-  - F-Droid build: `Android/data/com.themrvx.kumo.fdroid/files/assets`
-- Built-in download sources fetch updated rulesets (e.g., [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) and [Loyalsoldier/geoip](https://github.com/Loyalsoldier/geoip)) and can also be imported locally via Storage Access Framework.
+Custom or updated `geoip.dat` and `geosite.dat` files are stored in the app's external files directory:
+- **Play Store build (`com.themrvx.kumo`)**: `Android/data/com.themrvx.kumo/files/assets`
+- **F-Droid build (`com.themrvx.kumo.fdroid`)**: `Android/data/com.themrvx.kumo.fdroid/files/assets`
+
+Assets can be updated directly from inside KUMO VPN or imported locally from device storage.
 
 ---
 
-## Development & Build Guide
+## Building from Source
 
 ### Prerequisites
-- JDK 21 (configured in CI; Java 17 bytecode target)
-- Android SDK (`compileSdk = 36`, `minSdk = 24`) and Android NDK (`NDK_HOME` for compiling `hev-socks5-tunnel`)
-- Git submodules initialized recursively (`AndroidLibXrayLite` and `hev-socks5-tunnel`)
+- **JDK 21** (Java 17 bytecode target)
+- **Android SDK** (`compileSdk = 36`, `targetSdk = 36`, `minSdk = 24`)
+- **Android NDK** (exported as `NDK_HOME` for compiling native tunnel libraries)
+- **Git submodules** initialized recursively
 
-### Building from Source
-1. Initialize submodules:
+### Build Steps
+1. Initialize repository submodules:
    ```sh
    git submodule update --init --recursive
    ```
-2. Build `hev-socks5-tunnel` JNI libraries and standalone root binaries and copy them into `app/libs/`:
+2. Compile `hev-socks5-tunnel` JNI libraries and standalone root binaries, then stage them into `app/libs/`:
    ```sh
    NDK_HOME=/path/to/android-ndk bash compile-hevtun.sh
    cp -r libs/* app/libs/
    ```
-3. Stage `app/libs/libv2ray.aar` (automatically downloaded from the pinned `2dust/AndroidLibXrayLite` release tag by `app/build.gradle.kts` if absent, or compiled locally from `AndroidLibXrayLite`).
-4. Build debug APKs from the repository root:
+3. Stage the native core AAR (`app/libs/libv2ray.aar`). If absent, `app/build.gradle.kts` automatically downloads the pinned release artifact during Gradle sync/build, or you can compile it locally from the `AndroidLibXrayLite` submodule.
+4. Assemble debug APKs from the repository root:
    ```sh
    ./gradlew :app:assemblePlaystoreDebug :app:assembleFdroidDebug
    ```
-   Output APKs follow `KUMO_<version>_<abi>.apk` (Play Store) and `KUMO_<version>-fdroid_<abi>.apk` (F-Droid) across `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`, and `universal` splits (override version with `-PkumoVersion=<ver>`).
-- **Android Emulator / WSA**: KUMO VPN runs on Android Emulators. On Windows Subsystem for Android (WSA), grant VPN permission via `appops set com.themrvx.kumo ACTIVATE_VPN allow`.
+   APK outputs follow `KUMO_<version>_<abi>.apk` (Play Store) and `KUMO_<version>-fdroid_<abi>.apk` (F-Droid) across `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`, and `universal` splits. Pass `-PkumoVersion=<version>` to override the version name.
+
+> **Emulator & WSA Note**: KUMO VPN runs on Android Emulators. On Windows Subsystem for Android (WSA), grant VPN permission with:
+> `appops set com.themrvx.kumo ACTIVATE_VPN allow`
 
 ---
 
 ## System Overview
-KUMO VPN is an Android proxy and VPN client built on Kotlin, Gradle Kotlin DSL, Jetpack Compose, Material 3, coroutines, AndroidX Lifecycle, WorkManager, and multi-process MMKV storage. The repository hosts the `:app` Android application module (`namespace = "com.v2ray.ang"`, `applicationId = "com.themrvx.kumo"`) together with the root native build helper [compile-hevtun.sh](./compile-hevtun.sh) for compiling `hev-socks5-tunnel` JNI libraries and standalone root binaries across four ABIs (`armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`).
+KUMO VPN is an Android application built on Kotlin, Gradle Kotlin DSL, Jetpack Compose, Material 3, coroutines, AndroidX Lifecycle, WorkManager, and multi-process MMKV storage. The repository hosts the `:app` Gradle module (`applicationId = "com.themrvx.kumo"`, `namespace = "com.v2ray.ang"`) alongside the root native build helper [compile-hevtun.sh](./compile-hevtun.sh) for building `hev-socks5-tunnel` JNI libraries and standalone root binaries across four ABIs (`armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`).
 
-The application separates responsibilities across `core/` (Xray/V2Ray configuration assembly, `libv2ray` JNI wrapper, daemon core loop, service launcher), `service/` (foreground VPN, proxy-only, root, real-ping test, and subscription update services, plus `TProxyService`, browser dialers, and `NetworkMonitor`), `root/` (`su` detection, bounded shell runner, transparent `hev-socks5-tunnel` + `iptables`/`ip6tables` routing, and LAN sharing), `handler/` (multi-process MMKV persistence, subscription/profile imports, settings/migrations, notifications, WebDAV backups), `fmt/` (protocol URI/file codecs), `dto/` & `enums/` (shared contracts and entities), `helper/` & `util/` (Android framework and network/ZIP/QR utilities), `receiver/` (boot, Tasker, widget triggers), and `ui/` (the active KUMO Compose shell in `ui/kumo`, feature screens, and dormant upstream-reference `ui/main`).
+The application separates responsibilities across `core/` (Xray configuration assembly, native JNI wrapper, daemon core loop, service launcher), `service/` (foreground VPN, proxy-only, root, real-ping test, and subscription update services, plus `TProxyService`, browser dialers, and `NetworkMonitor`), `root/` (`su` detection, bounded shell runner, transparent `hev-socks5-tunnel` + `iptables`/`ip6tables` routing, and LAN sharing), `handler/` (multi-process MMKV persistence, subscription/profile imports, settings/migrations, notifications, WebDAV backups), `fmt/` (protocol URI/file codecs), `dto/` & `enums/` (shared contracts and entities), `helper/` & `util/` (Android framework and network/ZIP/QR utilities), `receiver/` (boot, Tasker, widget triggers), and `ui/` (the KUMO Compose shell in `ui/kumo`, settings, and supporting screens).
 
 ## Local Interface & Invariants
 - `[compile-hevtun.sh:NDK_HOME]` / `[compile-hevtun.sh:ABIS]`: Executable Bash build script requiring `NDK_HOME` (containing `ndk-build`) to build `hev-socks5-tunnel` for `ABIS="armeabi-v7a arm64-v8a x86 x86_64"` from `$__dir/hev-socks5-tunnel`.
@@ -75,10 +81,10 @@ The application separates responsibilities across `core/` (Xray/V2Ray configurat
 - Side effects (`[compile-hevtun.sh:TMPDIR]`, `[compile-hevtun.sh:ndk-build]`, `[compile-hevtun.sh:cp]`, `[compile-hevtun.sh:rm]`): Creates a temporary workspace via `mktemp -d`, symlinks `hev-socks5-tunnel`, runs `ndk-build` twice, creates `$__dir/libs`, copies built libraries and `libhevsockstun.so` per ABI, and deletes `TMPDIR`.
 
 ## Subdirectories & System Boundaries
-- [app](./app/README.md): Android application Gradle module (`:app`) containing Play Store (`com.themrvx.kumo`) and F-Droid (`com.themrvx.kumo.fdroid`) distribution flavors, ABI splits, JUnit 5 test setup, and the full `com.v2ray.ang` Kotlin source tree ([com.v2ray.ang](./app/src/main/java/com/v2ray/ang/README.md)).
+- [app](./app/README.md): Android application Gradle module (`:app`) containing Play Store (`com.themrvx.kumo`) and F-Droid (`com.themrvx.kumo.fdroid`) distribution flavors, ABI splits, JUnit test setup, and the Kotlin application source tree ([application root package](./app/src/main/java/com/v2ray/ang/README.md)).
 
 ## Global Invariants
-- **KUMO Product & Localization Boundaries**: Enforced by [verify_invariants.py](./.github/scripts/verify_invariants.py) — `app_name` must remain `"KUMO VPN"` in both locales; `androidResources.localeFilters` and resources are strictly limited to `"en"` and `"fa"` with 1:1 string key parity; `[Language.kt:Language]` contains only `AUTO`, `ENGLISH`, and `PERSIAN`; and `[KumoMainActivity.kt:KumoMainActivity]` is the sole `MAIN`/`LAUNCHER` activity while legacy `[MainActivity.kt:MainActivity]` remains dormant.
+- **KUMO Product & Localization Boundaries**: Enforced by [verify_invariants.py](./.github/scripts/verify_invariants.py) — `app_name` must remain `"KUMO VPN"` in both locales; `androidResources.localeFilters` and string resources are strictly limited to `"en"` and `"fa"` with 1:1 key parity; `[Language.kt:Language]` contains only `AUTO`, `ENGLISH`, and `PERSIAN`; and `[KumoMainActivity.kt:KumoMainActivity]` is the sole `MAIN`/`LAUNCHER` activity.
 - **Startup Initialization Order**: `[AngApplication.kt:AngApplication.onCreate]` enforces `MmkvManager.initialize` -> `AppLocaleManager.initialize` -> `WorkManager.initialize` (pinned to `"${ANG_PACKAGE}:bg"`) -> `SettingsManager.initApp` -> `ThemeManager.refresh`.
 - **Multi-Process Persistence Safety**: `[MmkvManager.kt:MmkvManager]` opens 7 multi-process MMKV stores with `OnErrorRecover`, serializes profile index mutations with `synchronized(mainStorage)` + `mainStorage.lock()`, writes server payloads before updating `SUB_SERVERS_*` indexes, and fails closed in `[ProfileReplacement.kt:ProfileReplacement.findRemovablePayloads]` and `[OrphanProfileCleaner.kt:OrphanProfileCleaner.findOrphans]` if any raw group index is unreadable.
 - **Run-Mode Separation**: Shared lifecycle and configuration paths preserve VPN (`CoreVpnService` + `TProxyService`), proxy-only (`CoreProxyOnlyService`), and root (`CoreRootService` + `RootProxyManager`) branches; `[AppConfig.kt:AppConfig.ROOT_TUN2SOCKS_BIN]` stages the standalone root tunnel executable as `"libhevsockstun.so"` to prevent colliding with the VPN JNI library (`libhev-socks5-tunnel.so`).
@@ -96,3 +102,13 @@ The application separates responsibilities across `core/` (Xray/V2Ray configurat
 - Invariant checks: `python3 .github/scripts/verify_invariants.py`
 - Unit tests (Play Store & F-Droid): `./gradlew :app:testPlaystoreDebugUnitTest :app:testFdroidDebugUnitTest`
 - Kotlin compilation & debug APKs: `./gradlew :app:compilePlaystoreDebugKotlin :app:assemblePlaystoreDebug`
+
+---
+
+## License & Attribution
+
+KUMO VPN is licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the [LICENSE](./LICENSE) file for the full text.
+
+In accordance with GPL-3.0 and open-source licensing terms, KUMO VPN is a derivative work based on [v2rayNG](https://github.com/2dust/v2rayNG) (licensed under GPL-3.0) and uses the following open-source projects:
+- [Xray-core](https://github.com/XTLS/Xray-core) & [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite)
+- [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel)
