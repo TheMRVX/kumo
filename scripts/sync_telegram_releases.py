@@ -29,23 +29,20 @@ from typing import Any
 APP_SPECS: dict[str, dict[str, Any]] = {
     "kumo_android": {
         "repo": "TheMRVX/kumo",
-        "title_fa": "☁️ کلاینت اختصاصی KUMO (اندروید — Universal)",
-        "platform_fa": "اندروید (سازگار با تمامی پردازنده‌ها)",
+        "title_fa": "☁️ KUMO VPN (اندروید)",
         "hashtag": "#kumo_android",
         "asset_regex": r"^KUMO_[^-]+_universal\.apk$",
         "exclude_substrings": ("-fdroid",),
     },
     "v2rayn_windows": {
         "repo": "2dust/v2rayN",
-        "title_fa": "💻 نرم‌افزار v2rayN (ویندوز ۶۴ بیتی)",
-        "platform_fa": "ویندوز (Desktop 64-bit)",
+        "title_fa": "💻 v2rayN (ویندوز)",
         "hashtag": "#v2rayn_windows",
         "asset_exact": "v2rayN-windows-64-desktop.zip",
     },
     "v2rayn_linux": {
         "repo": "2dust/v2rayN",
-        "title_fa": "🐧 نرم‌افزار v2rayN (لینوکس دبیان/اوبونتو)",
-        "platform_fa": "لینوکس (Debian / Ubuntu 64-bit .deb)",
+        "title_fa": "🐧 v2rayN (لینوکس)",
         "hashtag": "#v2rayn_linux",
         "asset_exact": "v2rayN-linux-64.deb",
     },
@@ -115,22 +112,37 @@ def verify_sha256_from_sums(sums_text: str, asset_name: str, actual_sha256: str)
 def build_channel_caption(
     app_key: str,
     tag: str,
-    asset_name: str,
-    size_bytes: int,
-    sha256: str,
+    asset_name: str = "",
+    size_bytes: int = 0,
+    sha256: str = "",
+    is_first_release: bool = False,
 ) -> str:
-    """Build a clean Persian HTML caption for @KUMO_VPN_NEWS."""
+    """Build a concise, UX-friendly Persian HTML caption for @KUMO_VPN_NEWS."""
     spec = APP_SPECS[app_key]
-    size_mb = size_bytes / (1024 * 1024)
-    short_sha = sha256[:16] if sha256 else "—"
+    safe_tag = html.escape(tag)
+
+    if app_key == "kumo_android" and is_first_release:
+        return (
+            "☁️ <b>انتشار KUMO VPN برای اندروید</b>\n\n"
+            "پس از ماه‌ها طراحی و توسعه، نسخهٔ اولیه <b>KUMO VPN</b> با رابط کاربری کاملاً بازطراحی‌شده، "
+            "سرعت بالا و تمرکز بر سادگی و پایداری آمادهٔ دریافت است.\n\n"
+            f"▫️ نسخه: <code>{safe_tag}</code>\n\n"
+            "ℹ️ <b>نکته حین نصب:</b>\n"
+            "در برخی گوشی‌ها، Google Play Protect پیش از نصب فایل را اسکن می‌کند؛ "
+            "پس از اتمام اسکن و نمایش پیام «This app looks safe»، روی <b>Install</b> بزنید.\n\n"
+            f"{spec['hashtag']}"
+        )
+
+    if app_key == "kumo_android":
+        return (
+            "☁️ <b>نسخه جدید KUMO VPN (اندروید)</b>\n"
+            f"▫️ نسخه: <code>{safe_tag}</code>\n\n"
+            f"{spec['hashtag']}"
+        )
+
     return (
-        f"<b>{html.escape(spec['title_fa'])}</b>\n\n"
-        f"▫️ <b>نسخه:</b> <code>{html.escape(tag)}</code>\n"
-        f"▫️ <b>پلتفرم:</b> {html.escape(spec['platform_fa'])}\n"
-        f"▫️ <b>نام فایل:</b> <code>{html.escape(asset_name)}</code>\n"
-        f"▫️ <b>حجم:</b> {size_mb:.1f} MB\n"
-        f"▫️ <b>SHA-256:</b> <code>{html.escape(short_sha)}...</code>\n\n"
-        f"📥 برای دریافت مستقیم، از دکمه «📥 دانلود برنامه‌ها» در ربات استفاده کنید.\n"
+        f"<b>{html.escape(spec['title_fa'])}</b>\n"
+        f"▫️ نسخه: <code>{safe_tag}</code>\n\n"
         f"{spec['hashtag']}"
     )
 
@@ -268,7 +280,15 @@ async def run_sync(
                 if sums_text and not verify_sha256_from_sums(sums_text, asset_name, actual_sha256):
                     raise RuntimeError(f"SHA-256 verification failed for {asset_name}!")
 
-            caption = build_channel_caption(app_key, tag, asset_name, size_bytes, actual_sha256)
+            is_first_release = app_key not in apps_map
+            caption = build_channel_caption(
+                app_key,
+                tag,
+                asset_name=asset_name,
+                size_bytes=size_bytes,
+                sha256=actual_sha256,
+                is_first_release=is_first_release,
+            )
             message_id = await upload_to_telegram(
                 api_id=int(api_id_raw),
                 api_hash=api_hash,
