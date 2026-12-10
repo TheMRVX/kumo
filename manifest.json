@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "channel": "@KUMO_VPN_NEWS",
+  "updated_at": "2026-12-10T01:22:37Z",
+  "apps": {
+    "kumo_android": {
+      "repo": "TheMRVX/kumo",
+      "tag": "v2.3.18",
+      "asset_name": "KUMO_2.3.18_universal.apk",
+      "size_bytes": 78381343,
+      "sha256": "fd67a09f7839f23a393831a43f546258a52f1f05283d8489a34341306230331a",
+      "channel": "@KUMO_VPN_NEWS",
+      "message_id": 8,
+      "download_url": "https://github.com/TheMRVX/kumo/releases/download/v2.3.18/KUMO_2.3.18_universal.apk",
+      "published_at": "2026-12-10T00:28:39Z"
+    },
+    "v2rayn_windows": {
+      "repo": "2dust/v2rayN",
+      "tag": "7.25.6",
+      "asset_name": "v2rayN-windows-64-desktop.zip",
+      "size_bytes": 144735873,
+      "sha256": "defb18a16dac1d44659c30d0b8934f8b085cf540133574b892919ea29b083b00",
+      "channel": "@KUMO_VPN_NEWS",
+      "message_id": 9,
+      "download_url": "https://github.com/2dust/v2rayN/releases/download/7.25.6/v2rayN-windows-64-desktop.zip",
+      "published_at": "2026-10-11T05:59:58Z"
+    },
+    "v2rayn_linux": {
+      "repo": "2dust/v2rayN",
+      "tag": "7.25.6",
+      "asset_name": "v2rayN-linux-64.deb",
+      "size_bytes": 86619748,
+      "sha256": "b7220c636d17b925814804d4171cba9b3aa1f771baae8b570403f2c8850406e8",
+      "channel": "@KUMO_VPN_NEWS",
+      "message_id": 10,
+      "download_url": "https://github.com/2dust/v2rayN/releases/download/7.25.6/v2rayN-linux-64.deb",
+      "published_at": "2026-10-11T05:59:58Z"
+    }
+  }
+}
