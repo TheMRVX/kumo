@@ -1,0 +1,87 @@
+name: Sync Telegram Releases
+
+on:
+  workflow_run:
+    workflows: ["Build APK"]
+    types:
+      - completed
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      force_app:
+        description: 'Force re-upload for a specific app (or all)'
+        required: false
+        default: 'none'
+        type: choice
+        options:
+          - none
+          - all
+          - kumo_android
+          - v2rayn_windows
+          - v2rayn_linux
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-telegram-releases
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Upload Latest Releases to Telegram
+    runs-on: ubuntu-latest
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+
+    steps:
+      - name: Checkout default branch (scripts)
+        uses: actions/checkout@v6
+        with:
+          path: repo
+
+      - name: Checkout release-manifest branch
+        shell: bash
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git release-manifest >/dev/null 2>&1; then
+            git clone --branch release-manifest --single-branch https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git manifest-repo
+          else
+            mkdir -p manifest-repo
+            cd manifest-repo
+            git init
+            git checkout --orphan release-manifest
+            git remote add origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
+          fi
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Telethon & cryptg
+        run: pip install --no-cache-dir telethon cryptg
+
+      - name: Sync GitHub releases to Telegram channel
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TG_UPLOADER_BOT_TOKEN: ${{ secrets.TG_UPLOADER_BOT_TOKEN }}
+          TG_RELEASE_CHANNEL: ${{ secrets.TG_RELEASE_CHANNEL }}
+        run: |
+          python repo/scripts/sync_telegram_releases.py \
+            --manifest manifest-repo/manifest.json \
+            --force-app "${{ inputs.force_app || 'none' }}"
+
+      - name: Commit and push updated manifest.json
+        working-directory: manifest-repo
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git add manifest.json
+            git commit -m "chore(releases): sync latest app releases to Telegram [skip ci]"
+            git push origin release-manifest
+          else
+            echo "No manifest changes to commit."
+          fi
