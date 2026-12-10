@@ -112,26 +112,57 @@ jobs:
 
     - name: Prepare Keystore
       id: keystore_prep
+      env:
+        APP_KEYSTORE_BASE64: ${{ secrets.APP_KEYSTORE_BASE64 }}
+        APP_KEYSTORE_PASSWORD: ${{ secrets.APP_KEYSTORE_PASSWORD }}
+        APP_KEYSTORE_ALIAS: ${{ secrets.APP_KEYSTORE_ALIAS }}
+        APP_KEY_PASSWORD: ${{ secrets.APP_KEY_PASSWORD }}
       run: |
+        set -euo pipefail
         mkdir -p "${{ runner.temp }}/keystore"
-        if [ -n "${{ secrets.APP_KEYSTORE_BASE64 }}" ]; then
+        KEYSTORE_PATH="${{ runner.temp }}/keystore/kumo_keystore.jks"
+
+        IS_RELEASE="false"
+        if [[ "${{ github.ref }}" == refs/tags/* ]] || [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ inputs.release_tag }}" ]]; then
+          IS_RELEASE="true"
+        fi
+
+        if [ -n "$APP_KEYSTORE_BASE64" ]; then
+          if [ -z "$APP_KEYSTORE_PASSWORD" ] || [ -z "$APP_KEYSTORE_ALIAS" ] || [ -z "$APP_KEY_PASSWORD" ]; then
+            echo "::error::APP_KEYSTORE_BASE64 is set, but one or more of APP_KEYSTORE_PASSWORD, APP_KEYSTORE_ALIAS, or APP_KEY_PASSWORD is missing."
+            exit 1
+          fi
           echo "Decoding configured release keystore..."
-          echo "${{ secrets.APP_KEYSTORE_BASE64 }}" | base64 -d > "${{ runner.temp }}/keystore/kumo_keystore.jks"
-          echo "KEYSTORE_FILE=${{ runner.temp }}/keystore/kumo_keystore.jks" >> $GITHUB_ENV
-          echo "STORE_PASSWORD=${{ secrets.APP_KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
-          echo "KEY_ALIAS=${{ secrets.APP_KEYSTORE_ALIAS }}" >> $GITHUB_ENV
-          echo "KEY_PASSWORD=${{ secrets.APP_KEY_PASSWORD }}" >> $GITHUB_ENV
+          printf '%s' "$APP_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
+          echo "KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=$APP_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$APP_KEYSTORE_ALIAS" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$APP_KEY_PASSWORD" >> "$GITHUB_ENV"
+          CERT_FP=$(keytool -list -v -keystore "$KEYSTORE_PATH" -alias "$APP_KEYSTORE_ALIAS" -storepass "$APP_KEYSTORE_PASSWORD" | sed -n 's/.*SHA256:[[:space:]]*//p' | head -n 1 | tr -d '[:space:]')
         else
-          echo "APP_KEYSTORE_BASE64 not set; generating automated self-signed build keystore..."
-          keytool -genkeypair -v -keystore "${{ runner.temp }}/keystore/kumo_keystore.jks" \
+          if [ "$IS_RELEASE" = "true" ]; then
+            echo "::error::Refusing to publish a release without APP_KEYSTORE_BASE64. Generating an ephemeral keystore would break in-place app upgrades and Play Protect reputation."
+            exit 1
+          fi
+          echo "::warning::APP_KEYSTORE_BASE64 not set on non-release build; generating ephemeral self-signed CI keystore."
+          keytool -genkeypair -keystore "$KEYSTORE_PATH" \
             -alias "kumo" -keyalg RSA -keysize 2048 -validity 10000 \
             -storepass "kumo_ci_pass" -keypass "kumo_ci_pass" \
             -dname "CN=KUMO VPN, OU=CI, O=TheMRVX, C=US"
-          echo "KEYSTORE_FILE=${{ runner.temp }}/keystore/kumo_keystore.jks" >> $GITHUB_ENV
-          echo "STORE_PASSWORD=kumo_ci_pass" >> $GITHUB_ENV
-          echo "KEY_ALIAS=kumo" >> $GITHUB_ENV
-          echo "KEY_PASSWORD=kumo_ci_pass" >> $GITHUB_ENV
+          echo "KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=kumo_ci_pass" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=kumo" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=kumo_ci_pass" >> "$GITHUB_ENV"
+          CERT_FP=$(keytool -list -v -keystore "$KEYSTORE_PATH" -alias "kumo" -storepass "kumo_ci_pass" | sed -n 's/.*SHA256:[[:space:]]*//p' | head -n 1 | tr -d '[:space:]')
         fi
+
+        CERT_HEX=$(printf '%s' "$CERT_FP" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+        if [ -z "$CERT_HEX" ]; then
+          echo "::error::Failed to read signing certificate SHA-256 fingerprint from keystore."
+          exit 1
+        fi
+        echo "Signing certificate SHA-256: $CERT_FP"
+        echo "SIGNING_CERT_SHA256=$CERT_HEX" >> "$GITHUB_ENV"
 
     - name: Build APKs
       run: |
@@ -146,16 +177,78 @@ jobs:
           -Pandroid.injected.signing.store.password="${{ env.STORE_PASSWORD }}" \
           -Pandroid.injected.signing.key.alias="${{ env.KEY_ALIAS }}" \
           -Pandroid.injected.signing.key.password="${{ env.KEY_PASSWORD }}"
-    
-    - name: Verify Native Libraries in APKs
+
+    - name: Verify APKs (Native Libraries, Alignment & Signatures)
       run: |
+        set -uo pipefail
+        BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+        APKSIGNER="$BUILD_TOOLS/apksigner"
+        ZIPALIGN="$BUILD_TOOLS/zipalign"
+
         status=0
+        apk_count=0
+
         for apk in ${{ github.workspace }}/app/build/outputs/apk/*/release/*.apk; do
           [ -e "$apk" ] || continue
+          apk_count=$((apk_count + 1))
+          fname=$(basename "$apk")
+          echo "=== Verifying $fname ==="
+
+          # 1. Verify ZIP alignment
+          if ! "$ZIPALIGN" -c 4 "$apk"; then
+            echo "::error::$fname failed zipalign check"
+            status=1
+          fi
+
+          # 2. Verify APK signature and confirm consistent signing certificate
+          sig_out=$("$APKSIGNER" verify --verbose --print-certs "$apk" 2>&1) || {
+            echo "::error::$fname failed apksigner verification"
+            echo "$sig_out"
+            status=1
+          }
+          apk_cert=$(printf '%s\n' "$sig_out" | sed -n 's/.*Signer #1 certificate SHA-256 digest:[[:space:]]*//p' | head -n 1 | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+          if [ -z "$apk_cert" ] || [ "$apk_cert" != "${SIGNING_CERT_SHA256}" ]; then
+            echo "::error::$fname signer SHA-256 mismatch (got '${apk_cert:-none}', expected '${SIGNING_CERT_SHA256}')"
+            status=1
+          fi
+
+          # 3. Verify expected ABI set and required native libraries
+          case "$fname" in
+            *_arm64-v8a.apk) expected_abis="arm64-v8a" ;;
+            *_armeabi-v7a.apk) expected_abis="armeabi-v7a" ;;
+            *_x86.apk) expected_abis="x86" ;;
+            *_x86_64.apk) expected_abis="x86_64" ;;
+            *_universal.apk) expected_abis="arm64-v8a armeabi-v7a x86 x86_64" ;;
+            *)
+              echo "::error::Unexpected APK filename pattern: $fname"
+              status=1
+              continue
+              ;;
+          esac
+
           entries=$(unzip -Z1 "$apk" | grep '^lib/' || true)
-          echo "=== Inspecting $(basename "$apk") ==="
-          echo "$entries" | sed 's/^/  /'
+          actual_abis=$(printf '%s\n' "$entries" | awk -F/ 'NF>=2 {print $2}' | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')
+          echo "  ABIs: $actual_abis"
+          if [ "$actual_abis" != "$expected_abis" ]; then
+            echo "::error::$fname ABI mismatch (got '$actual_abis', expected '$expected_abis')"
+            status=1
+          fi
+
+          for abi in $expected_abis; do
+            for req_lib in libgojni.so libhev-socks5-tunnel.so libhevsockstun.so libmmkv.so; do
+              if ! printf '%s\n' "$entries" | grep -qx "lib/${abi}/${req_lib}"; then
+                echo "::error::$fname missing required native library: lib/${abi}/${req_lib}"
+                status=1
+              fi
+            done
+          done
         done
+
+        if [ "$apk_count" -eq 0 ]; then
+          echo "::error::No release APKs found to verify!"
+          exit 1
+        fi
+        echo "Verified $apk_count release APKs."
         exit $status
 
     - name: Upload arm64-v8a APKs
@@ -163,35 +256,35 @@ jobs:
       if: success()
       with:
         name: arm64-v8a
-        path: ${{ github.workspace }}/app/build/outputs/apk/*/release/*arm64-v8a*.apk
+        path: ${{ github.workspace }}/app/build/outputs/apk/*/release/*_arm64-v8a.apk
 
     - name: Upload armeabi-v7a APKs
       uses: actions/upload-artifact@v7
       if: success()
       with:
         name: armeabi-v7a
-        path: ${{ github.workspace }}/app/build/outputs/apk/*/release/*armeabi-v7a*.apk
+        path: ${{ github.workspace }}/app/build/outputs/apk/*/release/*_armeabi-v7a.apk
 
     - name: Upload x86 APKs
       uses: actions/upload-artifact@v7
       if: success()
       with:
         name: x86-apk
-        path: ${{ github.workspace }}/app/build/outputs/apk/*/release/*x86*.apk
+        path: ${{ github.workspace }}/app/build/outputs/apk/*/release/*_x86.apk
 
     - name: Upload x86_64 APKs
       uses: actions/upload-artifact@v7
       if: success()
       with:
         name: x86_64-apk
-        path: ${{ github.workspace }}/app/build/outputs/apk/*/release/*x86_64*.apk
+        path: ${{ github.workspace }}/app/build/outputs/apk/*/release/*_x86_64.apk
 
     - name: Upload universal APKs
       uses: actions/upload-artifact@v7
       if: success()
       with:
         name: universal-apk
-        path: ${{ github.workspace }}/app/build/outputs/apk/*/release/*universal*.apk
+        path: ${{ github.workspace }}/app/build/outputs/apk/*/release/*_universal.apk
 
     - name: Upload All APKs
       uses: actions/upload-artifact@v7
@@ -228,7 +321,10 @@ jobs:
           path: release
 
       - name: Sign APK files & compute SHA-256
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
         run: |
+          set -euo pipefail
           mkdir -p release-files
           find release -type f -name '*.apk' | while read -r apk; do
             fname=$(basename "$apk")
@@ -237,9 +333,9 @@ jobs:
             fi
           done
 
-          if [ -n "${{ secrets.GPG_PRIVATE_KEY }}" ]; then
+          if [ -n "$GPG_PRIVATE_KEY" ]; then
             echo "Importing GPG private key..."
-            printf '%s' "${{ secrets.GPG_PRIVATE_KEY }}" | gpg --batch --import
+            printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import
             KEY=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')
 
             for apk in release-files/*.apk; do
@@ -249,8 +345,10 @@ jobs:
 
             gpg --armor --export "$KEY" > release-files/KUMO-public-key.asc
             echo "Exported KUMO-public-key.asc"
+            echo "HAS_GPG=true" >> "$GITHUB_ENV"
           else
             echo "GPG_PRIVATE_KEY secret is not set; skipping GPG detached signatures."
+            echo "HAS_GPG=false" >> "$GITHUB_ENV"
           fi
 
           cd release-files
@@ -261,10 +359,17 @@ jobs:
       - name: Generate Release Notes
         id: release_notes
         run: |
-          cat << 'EOF' > release_body.md
-          ## ☁️ KUMO VPN
+          cat << EOF > release_body.md
+          ## ☁️ KUMO VPN v${KUMO_VERSION}
 
-          Bespoke high-performance consumer VPN built on Xray core with an Apple HIG aesthetic and Akatsuki motif.
+          Modern Android VPN & proxy client built on Xray-core with an OLED dark UI and bilingual English / Persian support.
+
+          ### 📱 Which APK should I download?
+          - **\`KUMO_${KUMO_VERSION}_arm64-v8a.apk\`** *(Recommended)* — Best choice for almost all modern Android phones (64-bit ARM).
+          - **\`KUMO_${KUMO_VERSION}_universal.apk\`** — Works on all Android devices (larger file containing all 4 CPU architectures).
+          - **\`KUMO_${KUMO_VERSION}_armeabi-v7a.apk\`** — Older 32-bit ARM devices only *(will not install on 64-bit-only phones)*.
+          - **\`KUMO_${KUMO_VERSION}_x86_64.apk\` / \`_x86.apk\`** — Android emulators and Intel/AMD devices only.
+          - **\`*-fdroid_*.apk\`** — F-Droid flavor (\`com.themrvx.kumo.fdroid\`), installable side-by-side with the standard build.
 
           ### 📦 Release Assets & Checksums
 
@@ -283,18 +388,23 @@ jobs:
 
           cat << 'EOF' >> release_body.md
 
-          ### 🔐 Signature Verification
-          Every release package includes cryptographic signatures for security:
-          - Public Key: \`KUMO-public-key.asc\`
-          - Checksums: \`SHA256SUMS.txt\`
-          - Detached GPG Signature: \`<package-name>.apk.sig\`
+          ### 🔐 Integrity Verification
+          Verify downloaded APK checksums against `SHA256SUMS.txt`:
+          ```bash
+          sha256sum -c --ignore-missing SHA256SUMS.txt
+          ```
+          EOF
 
-          Verify with GPG:
-          \`\`\`bash
+          if [ "${HAS_GPG}" = "true" ]; then
+            cat << 'EOF' >> release_body.md
+
+          Verify detached GPG signatures with `KUMO-public-key.asc`:
+          ```bash
           gpg --import KUMO-public-key.asc
           gpg --verify <filename>.apk.sig <filename>.apk
-          \`\`\`
+          ```
           EOF
+          fi
 
           {
             echo 'body<<EOF'
