@@ -14,7 +14,7 @@
     <string name="pull_down_to_refresh">Please pull down to refresh!</string>
 
     <!-- Notifications -->
-    <string name="notification_channel_service">v2rayNG service</string>
+    <string name="notification_channel_service">KUMO VPN service</string>
     <string name="notification_channel_subscription_updates">Subscription updates</string>
     <string name="notification_channel_connection_checks">Connection checks</string>
     <string name="notification_action_stop_v2ray">Stop</string>
@@ -722,4 +722,17 @@
     <string name="kumo_settings_invalid_port">Port must be between 1 and 65535</string>
     <string name="kumo_settings_invalid_mtu">MTU must be between 1280 and 65535</string>
     <string name="kumo_settings_invalid_range">Enter a positive number or min-max range</string>
+    <string name="kumo_settings_value_default">Default</string>
+    <string name="kumo_settings_value_not_set">Not set</string>
+    <string name="kumo_acc_show_password">Show password</string>
+    <string name="kumo_acc_hide_password">Hide password</string>
+    <string name="kumo_acc_section_expanded">Expanded</string>
+    <string name="kumo_acc_section_collapsed">Collapsed</string>
+    <string name="kumo_acc_loading">Loading</string>
+    <string name="kumo_brand_name" translatable="false">KUMO</string>
+    <string name="kumo_about_tagline">Private, minimal, open-source proxy client</string>
+    <string name="kumo_about_repo_subtitle" translatable="false">github.com/TheMRVX/kumo</string>
+    <string name="kumo_about_tg_subtitle" translatable="false">@KUMO_VPN_NEWS</string>
+    <string name="kumo_about_core_label">Xray Core %1$s</string>
+    <string name="kumo_about_oss_subtitle">Third-party open-source attributions</string>
 </resources>

@@ -14,7 +14,7 @@
     <string name="pull_down_to_refresh">برای بروزرسانی، صفحه را به پایین بکشید!</string>
 
     <!-- Notifications -->
-    <string name="notification_channel_service">سرویس v2rayNG</string>
+    <string name="notification_channel_service">سرویس KUMO VPN</string>
     <string name="notification_channel_subscription_updates">به‌روزرسانی اشتراک‌ها</string>
     <string name="notification_channel_connection_checks">بررسی اتصال</string>
     <string name="notification_action_stop_v2ray">توقف</string>
@@ -722,4 +722,17 @@
     <string name="kumo_settings_invalid_port">شماره پورت باید بین ۱ تا ۶۵۵۳۵ باشد</string>
     <string name="kumo_settings_invalid_mtu">مقدار MTU باید بین ۱۲۸۰ تا ۶۵۵۳۵ باشد</string>
     <string name="kumo_settings_invalid_range">یک عدد مثبت یا بازه min-max وارد کنید</string>
+    <string name="kumo_settings_value_default">پیش‌فرض</string>
+    <string name="kumo_settings_value_not_set">تنظیم نشده</string>
+    <string name="kumo_acc_show_password">نمایش رمز عبور</string>
+    <string name="kumo_acc_hide_password">پنهان کردن رمز عبور</string>
+    <string name="kumo_acc_section_expanded">باز</string>
+    <string name="kumo_acc_section_collapsed">بسته</string>
+    <string name="kumo_acc_loading">در حال بارگذاری</string>
+    <string name="kumo_brand_name" translatable="false">KUMO</string>
+    <string name="kumo_about_tagline">کلاینت پروکسی امن، ساده و متن‌باز</string>
+    <string name="kumo_about_repo_subtitle" translatable="false">github.com/TheMRVX/kumo</string>
+    <string name="kumo_about_tg_subtitle" translatable="false">@KUMO_VPN_NEWS</string>
+    <string name="kumo_about_core_label">هسته Xray نسخه %1$s</string>
+    <string name="kumo_about_oss_subtitle">مجوزها و کتابخانه‌های متن‌باز</string>
 </resources>

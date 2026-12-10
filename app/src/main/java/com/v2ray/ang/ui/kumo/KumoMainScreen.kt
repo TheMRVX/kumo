@@ -369,6 +369,8 @@ fun KumoMainScreen(
                             ServiceInfoSummaryTile(
                                 activeSubscription = activeSubscription,
                                 onClick = { showSubscriptionScreen = true },
+                                isSubscriptionSyncing = isSubscriptionSyncing,
+                                onRefreshSubscription = handleUpdateServers,
                                 modifier = Modifier.widthIn(max = 460.dp)
                             )
 
@@ -498,7 +500,9 @@ fun KumoMainScreen(
                                     }
                                 }
                             },
-                            onServiceColumnClick = { showSubscriptionScreen = true }
+                            onServiceColumnClick = { showSubscriptionScreen = true },
+                            isSubscriptionSyncing = isSubscriptionSyncing,
+                            onRefreshSubscription = handleUpdateServers
                         )
 
                         HorizontalDivider(

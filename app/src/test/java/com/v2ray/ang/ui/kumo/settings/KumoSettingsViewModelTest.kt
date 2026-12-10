@@ -163,6 +163,24 @@ class KumoSettingsViewModelTest {
         assertEquals("15-45", state.hysteriaPortHoppingInterval)
     }
 
+    @Test
+    fun resolveListEntryLabelMapsKnownValueAndFallsBackCleanly() {
+        val entries = listOf("VPN", "Proxy only")
+        val values = listOf("VPN", "proxy_only")
+
+        assertEquals("VPN", resolveListEntryLabel("VPN", entries, values))
+        assertEquals("Proxy only", resolveListEntryLabel("proxy_only", entries, values))
+        assertEquals("unknown_mode", resolveListEntryLabel("unknown_mode", entries, values))
+        assertEquals("proxy_only", resolveListEntryLabel("proxy_only", listOf("VPN"), values))
+    }
+
+    @Test
+    fun formatPasswordPreviewMasksNonEmptySecretsAndKeepsEmptyBlank() {
+        assertEquals("", formatPasswordPreview(""))
+        assertEquals("••••••••", formatPasswordPreview("s3cr3t"))
+        assertEquals("••••••••", formatPasswordPreview("a"))
+    }
+
     private class FakeKumoSettingsStore : KumoSettingsStore {
         private val bools = mutableMapOf<String, Boolean>()
         private val strings = mutableMapOf<String, String>()

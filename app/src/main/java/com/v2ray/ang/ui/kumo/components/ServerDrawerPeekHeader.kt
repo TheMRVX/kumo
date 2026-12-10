@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +40,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,10 +66,10 @@ internal val ServerDrawerPeekContentHeight = 160.dp
  * 1. Top row (full width): Selected server (bidi-isolated) + compact ping/count + crisp
  *    expand/collapse drawer trigger.
  * 2. Bottom row (full width): Clearly titled Subscription entry point (`Subscription`)
- *    with labeled Traffic & Validity, usage bar, and matching circular forward chevron opening
- *    the dedicated full-screen Subscription page. When no subscription is configured and the
- *    drawer is collapsed, a floating hover tooltip overlays the top row pointing directly at
- *    the Subscription row without pushing the server tile upward.
+ *    with labeled Traffic & Validity, usage bar, quick icon-only refresh action, and matching
+ *    circular forward chevron opening the dedicated full-screen Subscription page. When no
+ *    subscription is configured and the drawer is collapsed, a floating hover tooltip overlays
+ *    the top row pointing directly at the Subscription row without pushing the server tile upward.
  */
 @Composable
 fun ServerDrawerPeekHeader(
@@ -77,7 +80,9 @@ fun ServerDrawerPeekHeader(
     isDrawerExpanded: Boolean,
     onServerColumnClick: () -> Unit,
     onServiceColumnClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isSubscriptionSyncing: Boolean = false,
+    onRefreshSubscription: (() -> Unit)? = null
 ) {
     val showHoverHint = shouldShowAddSubscriptionHoverHint(
         hasActiveSubscription = activeSubscription != null,
@@ -147,6 +152,8 @@ fun ServerDrawerPeekHeader(
         ServiceInfoPeekRow(
             activeSubscription = activeSubscription,
             onClick = onServiceColumnClick,
+            isSubscriptionSyncing = isSubscriptionSyncing,
+            onRefreshSubscription = onRefreshSubscription,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = KumoSpacing.md)
@@ -283,7 +290,9 @@ private fun SelectedServerPeekRow(
 private fun ServiceInfoPeekRow(
     activeSubscription: ActiveSubscriptionUiModel?,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isSubscriptionSyncing: Boolean = false,
+    onRefreshSubscription: (() -> Unit)? = null
 ) {
     val configuration = LocalConfiguration.current
     val activeLocale = remember(configuration) {
@@ -301,48 +310,40 @@ private fun ServiceInfoPeekRow(
             ?: ServiceExpiryDisplay.Unavailable
     }
 
+    val openServiceLabel = stringResource(R.string.kumo_acc_open_service_management)
+    val refreshLabel = stringResource(R.string.kumo_acc_refresh_subscription)
+    val loadingLabel = stringResource(R.string.kumo_acc_loading)
     val needsSubscription = activeSubscription == null
 
-    Row(
-        modifier = modifier
-            .heightIn(min = 66.dp)
-            .testTag("kumo_peek_service_column")
-            .then(
-                if (needsSubscription) {
-                    Modifier
-                        .clip(KumoRadius.controlShape)
-                        .background(KumoColor.ElevatedSurface, KumoRadius.controlShape)
-                        .border(KumoBorder.hairline, KumoColor.WhiteHairlineHover, KumoRadius.controlShape)
-                } else {
-                    Modifier
-                }
+    if (needsSubscription) {
+        Row(
+            modifier = modifier
+                .heightIn(min = 66.dp)
+                .testTag("kumo_peek_service_column")
+                .clip(KumoRadius.controlShape)
+                .background(KumoColor.ElevatedSurface, KumoRadius.controlShape)
+                .border(KumoBorder.hairline, KumoColor.WhiteHairlineHover, KumoRadius.controlShape)
+                .semantics(mergeDescendants = true) {}
+                .appleClickable(
+                    scaleDown = 0.99f,
+                    alphaDown = 0.85f,
+                    shape = KumoRadius.controlShape,
+                    role = Role.Button,
+                    onClickLabel = openServiceLabel,
+                    onClick = onClick
+                )
+                .padding(horizontal = KumoSpacing.sm, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.AddLink,
+                contentDescription = null,
+                tint = KumoColor.TextPrimary,
+                modifier = Modifier.size(18.dp)
             )
-            .semantics(mergeDescendants = true) {}
-            .appleClickable(
-                scaleDown = 0.99f,
-                alphaDown = 0.85f,
-                shape = KumoRadius.controlShape,
-                role = Role.Button,
-                onClickLabel = stringResource(R.string.kumo_acc_open_service_management),
-                onClick = onClick
-            )
-            .padding(horizontal = KumoSpacing.sm, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = if (needsSubscription) {
-                Icons.Default.AddLink
-            } else {
-                Icons.Default.AccountCircle
-            },
-            contentDescription = null,
-            tint = if (needsSubscription) KumoColor.TextPrimary else KumoColor.TextSecondary,
-            modifier = Modifier.size(18.dp)
-        )
 
-        Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(10.dp))
 
-        if (activeSubscription == null) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.kumo_service_add_prompt),
@@ -360,9 +361,62 @@ private fun ServiceInfoPeekRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-        } else {
-            val hasUsageInfo = usageDisplay != ServiceUsageDisplay.Unavailable
-            val hasExpiryInfo = expiryDisplay != ServiceExpiryDisplay.Unavailable
+
+            Spacer(modifier = Modifier.width(KumoSpacing.sm))
+
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(KumoColor.ElevatedSurface)
+                    .border(KumoBorder.hairline, KumoColor.WhiteHairline, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = KumoColor.TextPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        return
+    }
+
+    val hasUsageInfo = usageDisplay != ServiceUsageDisplay.Unavailable
+    val hasExpiryInfo = expiryDisplay != ServiceExpiryDisplay.Unavailable
+
+    Row(
+        modifier = modifier
+            .heightIn(min = 66.dp)
+            .testTag("kumo_peek_service_column")
+            .padding(end = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 66.dp)
+                .semantics(mergeDescendants = true) {}
+                .appleClickable(
+                    scaleDown = 0.99f,
+                    alphaDown = 0.85f,
+                    shape = KumoRadius.controlShape,
+                    role = Role.Button,
+                    onClickLabel = openServiceLabel,
+                    onClick = onClick
+                )
+                .padding(start = KumoSpacing.sm, end = KumoSpacing.xs, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.AccountCircle,
+                contentDescription = null,
+                tint = KumoColor.TextSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+
+            Spacer(modifier = Modifier.width(10.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 // Clean destination title ("Subscription" / "اشتراک") without cluttering domain text
@@ -497,23 +551,84 @@ private fun ServiceInfoPeekRow(
             }
         }
 
-        Spacer(modifier = Modifier.width(KumoSpacing.sm))
+        if (onRefreshSubscription != null) {
+            Box(
+                modifier = Modifier
+                    .width(38.dp)
+                    .heightIn(min = 48.dp)
+                    .testTag("kumo_peek_refresh_subscription_button")
+                    .clip(CircleShape)
+                    .appleClickable(
+                        enabled = !isSubscriptionSyncing,
+                        scaleDown = 0.92f,
+                        alphaDown = 0.78f,
+                        shape = CircleShape,
+                        role = Role.Button,
+                        onClickLabel = refreshLabel,
+                        onClick = onRefreshSubscription
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(KumoColor.ElevatedSurface)
+                        .border(KumoBorder.hairline, KumoColor.WhiteHairline, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSubscriptionSyncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .semantics { contentDescription = loadingLabel },
+                            strokeWidth = 1.75.dp,
+                            color = KumoColor.AkatsukiRedVibrant,
+                            trackColor = KumoColor.WhiteHairlineSubtle
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = refreshLabel,
+                            tint = KumoColor.TextPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
 
         // Matching circular forward navigation affordance (aligns vertically with Row 1 arrow)
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .width(34.dp)
+                .heightIn(min = 48.dp)
                 .clip(CircleShape)
-                .background(KumoColor.ElevatedSurface)
-                .border(KumoBorder.hairline, KumoColor.WhiteHairline, CircleShape),
+                .appleClickable(
+                    scaleDown = 0.92f,
+                    alphaDown = 0.78f,
+                    shape = CircleShape,
+                    role = Role.Button,
+                    onClickLabel = openServiceLabel,
+                    onClick = onClick
+                ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = KumoColor.TextPrimary,
-                modifier = Modifier.size(18.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(KumoColor.ElevatedSurface)
+                    .border(KumoBorder.hairline, KumoColor.WhiteHairline, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = openServiceLabel,
+                    tint = KumoColor.TextPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
@@ -526,7 +641,9 @@ private fun ServiceInfoPeekRow(
 fun ServiceInfoSummaryTile(
     activeSubscription: ActiveSubscriptionUiModel?,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isSubscriptionSyncing: Boolean = false,
+    onRefreshSubscription: (() -> Unit)? = null
 ) {
     Box(
         modifier = modifier
@@ -542,6 +659,8 @@ fun ServiceInfoSummaryTile(
         ServiceInfoPeekRow(
             activeSubscription = activeSubscription,
             onClick = onClick,
+            isSubscriptionSyncing = isSubscriptionSyncing,
+            onRefreshSubscription = onRefreshSubscription,
             modifier = Modifier.fillMaxWidth()
         )
     }
